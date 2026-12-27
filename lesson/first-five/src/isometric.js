@@ -56,7 +56,19 @@ const sun = [
 export function model(
   cnv,
   heights,
-  { picked = -1, angle = 32, tilt = 33, level = 2, markers = true, action = '−', zoom = 1, twin = null, glowCells = null } = {},
+  {
+    picked = -1,
+    angle = 32,
+    tilt = 33,
+    level = 2,
+    markers = true,
+    action = '−',
+    zoom = 1,
+    twin = null,
+    glowCells = null,
+    twist = null,
+    labels = null,
+  } = {},
 ) {
   const c = cnv.getContext('2d')
   const W = cnv.width,
@@ -70,143 +82,187 @@ export function model(
     si = Math.sin(a),
     ry = Math.sin(b),
     rz = Math.cos(b)
-  const extent = (Math.abs(co) + Math.abs(si)) * n
+  const extent = (twist ? Math.SQRT2 : Math.abs(co) + Math.abs(si)) * n
   const top = Math.max(level, ...heights)
-  const u = Math.min(W / (extent + 0.86), H / (extent * ry + top * rz + (markers ? 0.96 : 0.35))) * zoom
+  const span = extent * Math.abs(ry) + top * rz + (markers ? 0.96 : 0.35)
+  const u =
+    Math.min(
+      W / Math.max(extent + 0.86, twist ? n * Math.sqrt(3) + 0.12 : 0),
+      H / Math.max(span, twist ? n * Math.SQRT2 + 0.48 : 0),
+    ) * zoom
   const proj = (x, y, z = 0) => [
     W / 2 + ((x - n / 2) * co + (y - n / 2) * si) * u,
-    H * 0.49 + (((x - n / 2) * si - (y - n / 2) * co) * ry + (top / 2 - z) * rz) * u,
+    H * 0.49 + (((x - n / 2) * si - (y - n / 2) * co) * ry + (top / 2 + (twist?.lift || 0) - z) * rz) * u,
   ]
   const r = u * 0.11
-  // Contact shadow and the non-rotating reference axes of the construction plate.
-  const bottom = [proj(-0.07, -0.07), proj(n + 0.07, -0.07), proj(n + 0.07, n + 0.07), proj(-0.07, n + 0.07)]
-  c.save()
-  c.shadowOffsetY = 0.09 * u
-  c.shadowColor = '#0324393d'
-  c.shadowBlur = u * 0.28
-  path(
-    c,
-    bottom.map(([x, y]) => [x, y + 0.068 * u]),
-    r,
-  )
-  c.fillStyle = '#89b6ad'
-  c.fill()
-  c.restore()
-  path(c, bottom, r)
-  c.fillStyle = '#f3fffd'
-  c.fill()
+  const project = (x, y, z) => proj(x + n / 2, n / 2 - z, y)
   const cells = heights
     .map((z, i) => ({ z, i, x: i % n, y: Math.floor(i / n) }))
     .sort((a, b) => (a.x - b.x) * si - (a.y - b.y) * co)
-  for (const { x, y, z, i } of cells) {
-    const poly = [proj(x, y), proj(x + 1, y), proj(x + 1, y + 1), proj(x, y + 1)]
-    path(c, poly, u * 0.07)
-    c.fillStyle = i === picked ? '#ffe29b' : '#e0eee9'
+
+  if (!twist || tilt >= 0) {
+    // Contact shadow and the non-rotating reference axes of the construction plate.
+    const bottom = [
+      proj(-0.07, -0.07),
+      proj(n + 0.07, -0.07),
+      proj(n + 0.07, n + 0.07),
+      proj(-0.07, n + 0.07),
+    ]
+    c.save()
+    c.shadowOffsetY = 0.09 * u
+    c.shadowColor = '#0324393d'
+    c.shadowBlur = u * 0.28
+    path(
+      c,
+      bottom.map(([x, y]) => [x, y + 0.068 * u]),
+      r,
+    )
+    c.fillStyle = '#89b6ad'
     c.fill()
-    c.lineWidth = Math.max(1, u * 0.01)
-    c.strokeStyle = '#9fbfb5'
-    c.stroke()
-    hits.push({ i, poly })
-    if (!z && markers) {
-      const [mx, my] = proj(x + 0.5, y + 0.5)
-      c.beginPath()
-      c.moveTo(mx - 0.093 * u, my)
-      c.lineTo(mx + 0.093 * u, my)
-      c.moveTo(mx, my - 0.08 * u)
-      c.lineTo(mx, my + 0.08 * u)
-      c.strokeStyle = i === picked ? '#875111' : '#679893'
-      c.lineCap = 'round'
-      c.lineWidth = 0.026 * u
-      c.stroke()
-    }
-  }
-  const grainPattern = speckle(c)
-  for (const { x, y, z, i } of cells) {
-    for (let l = 0; l < z; l++) {
-      const active = (picked === i && l === z - 1) || (twin && l >= twin[i]) || glowCells?.some(([k, j]) => i === k && j === l + 1),
-        pal = active ? sun : clay
-      const lft = x + 0.015,
-        rgt = x + 0.985,
-        bot = y + 0.015,
-        end = y + 0.985,
-        high = l + 0.994,
-        low = l + 0.008
-      const P = (dx, dy, dz) => proj(dx ? rgt : lft, dy ? end : bot, dz ? high : low)
-      const topFace = [P(0, 0, 1), P(1, 0, 1), P(1, 1, 1), P(0, 1, 1)]
-      const ix = +(si > 0),
-        iy = +(co < 0)
-      const p1 = [P(0, iy, 1), P(1, iy, 1), P(1, iy, 0), P(0, iy, 0)],
-        p2 = [P(ix, 0, 1), P(ix, 1, 1), P(ix, 1, 0), P(ix, 0, 0)]
-      const hull = [
-        P(1 - ix, iy, 1),
-        P(1 - ix, 1 - iy, 1),
-        P(ix, 1 - iy, 1),
-        P(ix, 1 - iy, 0),
-        P(ix, iy, 0),
-        P(1 - ix, iy, 0),
-      ]
-      path(c, hull, r)
-      c.fillStyle = pal[1][1]
+    c.restore()
+    path(c, bottom, r)
+    c.fillStyle = '#f3fffd'
+    c.fill()
+    for (const { x, y, z, i } of cells) {
+      const poly = [proj(x, y), proj(x + 1, y), proj(x + 1, y + 1), proj(x, y + 1)]
+      path(c, poly, u * 0.07)
+      c.fillStyle = !twist && i === picked ? '#ffe29b' : '#e0eee9'
       c.fill()
-      const faces = Math.sign(si * co) >= 0 ? [p1, p2] : [p2, p1]
-      for (const [poly, k] of [
-        [faces[0], 1],
-        [faces[1], 2],
-        [topFace, 0],
-      ]) {
-        const xx = poly.map((p) => p[0]),
-          yy = poly.map((p) => p[1])
-        const grad = c.createLinearGradient(
-          Math.min(...xx),
-          Math.min(...yy),
-          Math.max(...xx),
-          Math.max(...yy),
-        )
-        grad.addColorStop(0, pal[k][0])
-        grad.addColorStop(0.93, pal[k][1])
-        grad.addColorStop(1, pal[k][0])
-        path(c, poly, r * 0.82)
-        c.fillStyle = grad
-        c.fill()
-        c.lineWidth = Math.max(1, u * 0.012)
-        c.strokeStyle = k === 0 ? '#e6fffc63' : '#073a4327'
-        c.stroke()
-        c.fillStyle = grainPattern
-        c.fill()
-        if (k === 0 && l < z - 1) {
-          c.fillStyle = '#031e3936'
-          c.fill()
-        }
-        hits.push({ i, poly })
-      }
-      if (active && markers) {
-        const [nx, ny] = proj(x + 0.5, y + 0.5, high)
-        c.save()
-        c.translate(nx, ny)
-        c.scale(1, Math.max(0.6, ry))
+      c.lineWidth = Math.max(1, u * 0.01)
+      c.strokeStyle = '#9fbfb5'
+      c.stroke()
+      hits.push({ i, poly })
+      if (!z && markers) {
+        const [mx, my] = proj(x + 0.5, y + 0.5)
         c.beginPath()
-        c.arc(0, 0, u * 0.17, 0, Math.PI * 2)
-        c.fillStyle = '#734306c9'
-        c.fill()
-        c.fillStyle = '#fffdf0'
-        c.lineWidth = 0.034 * u
-        c.strokeStyle = '#fff'
-        c.beginPath()
-        c.moveTo(-0.083 * u, 0)
-        c.lineTo(0.083 * u, 0)
-        if (action === '+') {
-          c.moveTo(0, -0.087 * u)
-          c.lineTo(0, 0.087 * u)
-        }
+        c.moveTo(mx - 0.093 * u, my)
+        c.lineTo(mx + 0.093 * u, my)
+        c.moveTo(mx, my - 0.08 * u)
+        c.lineTo(mx, my + 0.08 * u)
+        c.strokeStyle = i === picked ? '#875111' : '#679893'
+        c.lineCap = 'round'
+        c.lineWidth = 0.026 * u
         c.stroke()
-        c.restore()
       }
     }
   }
-  if (markers) {
+  if (twist) {
+    twist.drawFaces(project, [si * rz, ry, co * rz], (poly, tile, [nx, ny, nz]) => {
+      const [[x0, y0], [x1, y1], , [x3, y3]] = poly
+      c.save()
+      path(c, poly, r * 0.82)
+      c.clip()
+      c.transform(x1 - x0, y1 - y0, x3 - x0, y3 - y0, x0, y0)
+      c.drawImage(tile, 0, 0, 1, 1)
+      const shade = clamp(0.085 + 0.045 * nx - 0.092 * ny - 0.061 * nz, 0, 0.19)
+      c.fillStyle = 'rgba(3,28,55,' + shade + ')'
+      c.fillRect(0, 0, 1, 1)
+      c.restore()
+    })
+  } else {
+    const grainPattern = speckle(c)
+    for (const { x, y, z, i } of cells) {
+      for (let l = 0; l < z; l++) {
+        const active =
+            (picked === i && l === z - 1) ||
+            (twin && l >= twin[i]) ||
+            glowCells?.some(([k, j]) => i === k && j === l + 1),
+          pal = active ? sun : clay
+        const lft = x + 0.015,
+          rgt = x + 0.985,
+          bot = y + 0.015,
+          end = y + 0.985,
+          high = l + 0.994,
+          low = l + 0.008
+        const P = (dx, dy, dz) => proj(dx ? rgt : lft, dy ? end : bot, dz ? high : low)
+        const topFace = [P(0, 0, 1), P(1, 0, 1), P(1, 1, 1), P(0, 1, 1)]
+        const ix = +(si > 0),
+          iy = +(co < 0)
+        const p1 = [P(0, iy, 1), P(1, iy, 1), P(1, iy, 0), P(0, iy, 0)],
+          p2 = [P(ix, 0, 1), P(ix, 1, 1), P(ix, 1, 0), P(ix, 0, 0)]
+        const hull = [
+          P(1 - ix, iy, 1),
+          P(1 - ix, 1 - iy, 1),
+          P(ix, 1 - iy, 1),
+          P(ix, 1 - iy, 0),
+          P(ix, iy, 0),
+          P(1 - ix, iy, 0),
+        ]
+        path(c, hull, r)
+        c.fillStyle = pal[1][1]
+        c.fill()
+        const faces = Math.sign(si * co) >= 0 ? [p1, p2] : [p2, p1]
+        for (const [poly, k] of [
+          [faces[0], 1],
+          [faces[1], 2],
+          [topFace, 0],
+        ]) {
+          const xx = poly.map((p) => p[0]),
+            yy = poly.map((p) => p[1])
+          const grad = c.createLinearGradient(
+            Math.min(...xx),
+            Math.min(...yy),
+            Math.max(...xx),
+            Math.max(...yy),
+          )
+          grad.addColorStop(0, pal[k][0])
+          grad.addColorStop(0.93, pal[k][1])
+          grad.addColorStop(1, pal[k][0])
+          path(c, poly, r * 0.82)
+          c.fillStyle = grad
+          c.fill()
+          c.lineWidth = Math.max(1, u * 0.012)
+          c.strokeStyle = k === 0 ? '#e6fffc63' : '#073a4327'
+          c.stroke()
+          c.fillStyle = grainPattern
+          c.fill()
+          if (k === 0 && l < z - 1) {
+            c.fillStyle = '#031e3936'
+            c.fill()
+          }
+          hits.push({ i, poly })
+        }
+        if (active && markers) {
+          const [nx, ny] = proj(x + 0.5, y + 0.5, high)
+          c.save()
+          c.translate(nx, ny)
+          c.scale(1, Math.max(0.6, ry))
+          c.beginPath()
+          c.arc(0, 0, u * 0.17, 0, Math.PI * 2)
+          c.fillStyle = '#734306c9'
+          c.fill()
+          c.fillStyle = '#fffdf0'
+          c.lineWidth = 0.034 * u
+          c.strokeStyle = '#fff'
+          c.beginPath()
+          c.moveTo(-0.083 * u, 0)
+          c.lineTo(0.083 * u, 0)
+          if (action === '+') {
+            c.moveTo(0, -0.087 * u)
+            c.lineTo(0, 0.087 * u)
+          }
+          c.stroke()
+          c.restore()
+        }
+      }
+    }
+  }
+  if (markers && (!twist || tilt >= 10)) {
+    const back = twist && co < 0,
+      left = twist && si < 0
     for (const [x, y, t, rot] of [
-      [n / 2, -0.36, '正面', Math.atan2(si * ry, co)],
-      [n + 0.36, n / 2, '右面', Math.atan2(-co * ry, si)],
+      [
+        n / 2,
+        back ? n + 0.36 : -0.36,
+        twist ? twist.labels[back ? 'back' : 'front'] : labels?.front || '正面',
+        Math.atan2(si * ry, co),
+      ],
+      [
+        left ? -0.36 : n + 0.36,
+        n / 2,
+        twist ? twist.labels[left ? 'left' : 'right'] : labels?.right || '右面',
+        Math.atan2(-co * ry, si),
+      ],
     ]) {
       const [sx, sy] = proj(x, y)
       if (sy < proj(n / 2, n / 2)[1] - 0.12 * u) continue
@@ -221,7 +277,12 @@ export function model(
       c.restore()
     }
   }
-  return (x, y) => hits.findLast((h) => contains(h.poly, x, y))?.i
+  const pick = (x, y) => hits.findLast((h) => contains(h.poly, x, y))?.i
+  pick.project = (x, y, z) => {
+    const [sx, sy] = project(x, y, z)
+    return [(sx * cnv.clientWidth) / W, (sy * cnv.clientHeight) / H]
+  }
+  return pick
 }
 export function spin(el, state, render, choose) {
   let grip = null
@@ -245,7 +306,7 @@ export function spin(el, state, render, choose) {
     grip.drag = true
     el.classList.add('turning')
     state.angle = (grip.a - x * 0.56) % 360
-    state.tilt = clamp(grip.b + y * 0.35, 15, 80)
+    state.tilt = clamp(grip.b + y * 0.35, state.free ? -89.995 : 15, state.free ? 89.995 : 80)
     render()
   }
   el.onpointercancel = el.onpointerup = el.onlostpointercapture = release

@@ -27,6 +27,8 @@ import {
   same,
   satisfied,
   validStack,
+  resizeStack,
+  resizeTarget,
   levels,
   decode,
   encode,
@@ -93,12 +95,12 @@ let active,
   lastGame = null
 const view = { angle: 32, tilt: 33 },
   canvas3 = $('#solid')
-let hit, raf
+let hit, raf, twist = null, turnHistory = null, extendPuzzles = null, observeView = null
 const H = () => record.value,
   N = () => target.n
 function begin(l, h = l.initial, found = []) {
   active = l
-  target = l.target
+  target = resizeTarget(l.target, Math.sqrt(h.length))
   answer = solve(target)
   record = ledger(h)
   history = found.slice()
@@ -144,8 +146,10 @@ function draw() {
   hit = model(canvas3, H(), {
     ...view,
     picked: selection,
+    twist,
     level: studio ? Math.max(2, ...H()) : Math.max(...target.front),
   })
+  if (twist) observeView?.(view.angle, view.tilt)
 }
 function refresh() {
   cancelAnimationFrame(raf)
@@ -191,10 +195,25 @@ function projection(v, t, k, index) {
       .join('')
   return `<div class="projection ${done ? 'correct' : ''}"><b>${words[index]}</b><div class="miniGrid" role="img" aria-label="${caption}" style="--n:${t.n};--h:${g.length}">${g.map(row).join('')}</div><span>${done ? ic('Check', 18) : ic('Minus', 18)}</span></div>`
 }
+function fittedCursor(n) {
+  const x = Math.min(selection % N(), n - 1)
+  const y = Math.min(Math.floor(selection / N()), n - 1)
+  return y * n + x
+}
+// A board size change is one edit in the same history as adding a block.
+// Restore the projections, solved examples and cursor on undo/redo too.
+function fitBoard(n) {
+  if (n === N()) return
+  selection = fittedCursor(n)
+  target = studio ? views(Array(n * n).fill(1)) : resizeTarget(active.target, n)
+  answer = studio ? null : solve(target)
+  history = history.map((h) => resizeStack(h, n))
+}
 function render() {
   const arr = H(),
     v = views(arr),
-    n = target.n
+    n = v.n
+  fitBoard(n)
   const t = studio ? v : target
   const matches = sides.filter((k) => same(v[k], t[k])).length
   const ok = matches === 3 && !studio,
@@ -246,6 +265,10 @@ function render() {
   $('#matches').classList.toggle('caution', matches !== 3)
   const result = studio
     ? '分享的題碼只包含三個目標視圖，不會透露砌法。'
+    : ok && active.objective === 'max'
+      ? count === answer.max
+        ? '三面都吻合！最多可用 ' + count + ' 塊積木，你做到了。'
+        : '三面都吻合。哪些柱還可以加高而不改變三個視圖？'
     : ok
       ? count === answer.min
         ? answer.min === answer.max
@@ -269,6 +292,23 @@ function render() {
       ) + btn('hint', '提示', 'Lightbulb', '')
   $('#share').innerHTML = studio ? ic('Pencil') + ' 出題中' : ic('Link2', 17) + ' 題碼　' + encode(t)
   $('#share').disabled = studio
+  if (view.labels && !studio) {
+    const t = view.labels
+    const describe = (pattern, k) =>
+      pattern
+        .replace('{cell}', String.fromCharCode(65 + (k % n)) + (Math.floor(k / n) + 1))
+        .replace('{height}', arr[k])
+    $('#target-title').textContent = t.target
+    $('#matches').textContent = matches + ' / 3 ' + t.matches
+    $('#gesture b').textContent = describe(t.height, selection)
+    $('#gesture span').textContent = matrix ? t.set : t.turn
+    if (matrix) {
+      $('#matrix small').textContent = t.front
+      for (const button of $$('#matrix [data-pos]'))
+        button.setAttribute('aria-label', describe(t.stack, +button.dataset.pos))
+    }
+    $('#share').lastChild.textContent = ' ' + t.code + '　' + encode(target)
+  }
 }
 function change(h) {
   if (record.set(h)) render()
@@ -279,6 +319,7 @@ function adjust(z) {
   change(h)
 }
 function step(redo) {
+  if (turnHistory) return turnHistory(redo)
   if (record.step(redo)) render()
 }
 
@@ -301,7 +342,7 @@ function save() {
     ...now,
     progress: [...progress.values()],
     previous: lastGame
-      ? dataFor(lastGame.active, lastGame.record.value, lastGame.history, lastGame.selection)
+      ? dataFor(lastGame.active, lastGame.record.value, lastGame.history, lastGame.selection, false, lastGame.target)
       : null,
   })
 }
@@ -322,7 +363,10 @@ function validateRow(x) {
   )
   if (x.index !== undefined) {
     ensure(Number.isInteger(x.index) && x.index >= -1 && x.index < levels.length)
-    if (x.index >= 0) ensure(!x.studio && encode(levels[x.index].target) === encode(t))
+    if (x.index >= 0) {
+      const original = levels[x.index].target
+      ensure(!x.studio && t.n >= original.n && encode(resizeTarget(original, t.n)) === encode(t))
+    }
   }
   const l =
     x.index === -1 || x.studio
@@ -398,6 +442,7 @@ function puzzleList() {
       .join(''),
     { cls: 'large', foot: btn('code', '輸入題碼', 'Link2') + btn('close', '完成') },
   )
+  extendPuzzles?.(d)
   d.onclick = async (e) => {
     const b = e.target.closest('[data-select]')
     if (b) {
@@ -434,19 +479,34 @@ async function creator() {
     if (!elem) return
     const n = +elem.dataset.grid || N()
     const h = +elem.dataset.grid ? Array(n * n).fill(0) : H().slice()
-    if (!studio) {
-      if (active.index >= 0) progress.set(active.index, snapshot())
-      lastGame = { active, record, target, answer, selection, history, matrix, dirty: isEdited() }
-    }
-    target = views(Array(n * n).fill(1))
-    record = ledger(h)
-    history = []
-    studio = true
-    selection = 0
     d.close()
-    render()
-    touch()
+    startDraft(h, 0)
   })
+}
+function startDraft(h, cursor) {
+  if (!studio) {
+    if (active.index >= 0) progress.set(active.index, snapshot())
+    lastGame = { active, record, target, answer, selection, history, matrix, dirty: isEdited() }
+  }
+  target = views(h.map(() => 1))
+  record = ledger(h)
+  history = []
+  studio = true
+  selection = cursor
+  render()
+  touch()
+}
+const minGround = () => (studio || (active.index === -1 && !active.cubeSize) ? 2 : active.target.n)
+function resizeGround(n, free = false) {
+  const h = resizeStack(H(), n)
+  if (!h) return false
+  if (free && !studio) {
+    startDraft(h, fittedCursor(n))
+    return true
+  }
+  if (n < minGround() || (!studio && !resizeTarget(target, n))) return false
+  change(h)
+  return true
 }
 function abandon() {
   if (lastGame) {
@@ -478,6 +538,7 @@ function codeBox(out = false) {
   )
   const c = $('#puzzle-code', d),
     p = $('#feedback', d)
+  c.addEventListener('input', () => { p.textContent = '' })
   $('[data-do=clip]', d).onclick = async () => {
     c.select()
     try {
@@ -563,6 +624,10 @@ function hint() {
   else if (!same(v.front, target.front)) hint = '正面圖的每一列只能看見最高的柱。試把該列的最高點與目標對齊。'
   else if (!same(v.right, target.right)) hint = '右面圖的左邊是前排，右邊是後排。請留意每排最高的柱。'
   else if (answer.count === '1') hint = '你找到了本題唯一的砌法！試解釋為甚麼每根柱都不能再加高或降低。'
+  else if (active.objective === 'max')
+    hint = total(H()) === answer.max
+      ? '每根柱都已達到上限。試指出限制每根柱高度的是正面圖、右面圖，還是兩者。'
+      : '對照正面圖和右面圖，每根柱最多只能達到兩者中較低的高度。找一根還可以加高的柱。'
   else if (total(H()) === answer.min)
     hint = '你已用了最少的積木！從上面看，還有哪些位置可以加高而不改變正面圖和右面圖？'
   dialog(
@@ -589,7 +654,7 @@ function printPuzzle(teacher) {
 onActions({
   levels: puzzleList,
   prev: () => jump(levels[active.index - 1]),
-  next: () => jump(levels[active.index + 1]),
+  next: () => jump(levels[active.cubeSize ? 1 : active.index + 1]),
   creator,
   abandon,
   publish,
@@ -617,7 +682,7 @@ onActions({
     view.tilt = 33
     refresh()
   },
-  restart: () => change(studio ? H().map(() => 0) : active.initial),
+  restart: () => change(studio ? H().map(() => 0) : resizeStack(active.initial, N())),
   clear: () => change(H().map(() => 0)),
   hint,
   compare,
@@ -650,9 +715,16 @@ begin(levels[0])
 
 // Week 01 uses the same puzzle, ledger, validated imports and print version as the original.
 export function stackingTable() {
+  // The larger cube is an extension of B01. Keep its stack separate from
+  // numbered challenges, including any challenge with the same three views.
+  let baseCube
   return {
     read: () => ({
+      labels: view.labels,
       h: H().slice(), target: studio ? views(H()) : target, history: history.slice(),
+      minGround: minGround(), resized: !studio && N() !== active.target.n,
+      objective: studio ? undefined : active.objective,
+      cubeSize: studio ? 0 : active.index === 0 ? 2 : active.cubeSize || 0,
       selection, matrix, studio, index: active.index, max: studio ? Math.max(2, ...H()) : Math.max(...target.front),
     }),
     choose(i) {
@@ -661,7 +733,50 @@ export function stackingTable() {
       render()
     },
     open: i => jump(levels[i]),
+    resizeGround,
+    onPuzzles(handler) {
+      extendPuzzles = handler
+    },
     code: code => { const target = decode(code); if (target) return jump(fromCode(target)) },
-    draw,
+    switchCube(n, name, task) {
+      if (studio || matrix || N() !== active.target.n || !H().every(v => v === N())) return
+      if (n === 3 && active.index === 0) {
+        progress.set(0, snapshot())
+        baseCube = { active, record, answer, target, selection, history }
+        const h = Array(9).fill(3)
+        begin({ ...fromCode(views(h)), name, task, cubeSize: 3, initial: h }, h)
+      } else if (n === 2 && active.cubeSize === 3 && baseCube) {
+        ;({ active, record, answer, target, selection, history } = baseCube)
+        baseCube = null
+        view.angle = 32
+        view.tilt = 33
+        render()
+      }
+    },
+    draw(pose = null) {
+      twist = pose
+      view.free = !!pose
+      if (!twist && (view.tilt < 15 || view.tilt > 80)) view.tilt = 33
+      draw()
+    },
+    project: (x, y, z) => hit?.project(x, y, z),
+    onView(handler) {
+      observeView = handler
+    },
+    setBoardLabels(labels) {
+      if (view.labels === labels) return
+      view.labels = labels
+      render()
+    },
+    lookAt(angle, tilt) {
+      Object.assign(view, { angle, tilt })
+      refresh()
+    },
+    spinView(degrees) {
+      view.angle = (view.angle + degrees) % 360
+    },
+    useTurnHistory(handler) {
+      turnHistory = handler
+    },
   }
 }

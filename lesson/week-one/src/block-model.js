@@ -118,7 +118,12 @@ export function blockScene(canvas, overlay, ev) {
     depthWrite: false,
   })
   const brass = new T.MeshStandardMaterial({ color: 0xd9a049, roughness: 0.29, metalness: 0.52 })
-  const base = new T.MeshPhysicalMaterial({ color: 0x143b4a, roughness: 0.31, metalness: 0.24, clearcoat: 0.42 })
+  const base = new T.MeshPhysicalMaterial({
+    color: 0x143b4a,
+    roughness: 0.31,
+    metalness: 0.24,
+    clearcoat: 0.42,
+  })
   const ivory = new T.MeshStandardMaterial({ color: 0xf2ede2, roughness: 0.65 })
   const clear = new T.MeshPhysicalMaterial({ color: 0xe0ebe9, roughness: 0.53, clearcoat: 0.38 })
   const amber = new T.MeshPhysicalMaterial({ color: 0xffb735, roughness: 0.39, clearcoat: 0.45 })
@@ -134,6 +139,36 @@ export function blockScene(canvas, overlay, ev) {
       specularIntensity: 0.66,
     })
   const tiles = [0x076594, 0x00999d, 0x26aa94, 0x72c89d, 0xb5dd7e].map(ceramic)
+  // All stickers stay on their own mesh as the layer turns in world space.
+  const stickerMats = new Map(),
+    shells = new WeakMap(),
+    rotation = new T.Matrix4()
+  function colouredFaces(twist, piece) {
+    const ids = piece.stickers
+    if (!shells.has(ids)) {
+      shells.set(
+        ids,
+        ids.map((id) => {
+          if (!stickerMats.has(id)) {
+            const map = new T.CanvasTexture(twist.texture(id))
+            map.colorSpace = T.SRGBColorSpace
+            map.anisotropy = 4
+            const material = new T.MeshPhysicalMaterial({
+              map,
+              roughness: 0.36,
+              clearcoat: 0.48,
+              clearcoatRoughness: 0.32,
+              specularIntensity: 0.38,
+              metalness: 0,
+            })
+            stickerMats.set(id, material)
+          }
+          return stickerMats.get(id)
+        }),
+      )
+    }
+    return shells.get(ids)
+  }
   const yellow = ceramic(0xffa716),
     focus = ceramic(0xffac30),
     follow = ceramic(0xe27333)
@@ -142,18 +177,31 @@ export function blockScene(canvas, overlay, ev) {
   const markerMat = new T.MeshBasicMaterial({ color: 0x593f1d })
   const spot = new T.CircleGeometry(0.135, 48)
   const pinLine = new T.PlaneGeometry(0.129, 0.024)
-  const softMat = new T.MeshBasicMaterial({ map: ao(), transparent: true, depthWrite: false, toneMapped: false })
+  const softMat = new T.MeshBasicMaterial({
+    map: ao(),
+    transparent: true,
+    depthWrite: false,
+    toneMapped: false,
+  })
   const buttons = [],
     materials = new Map()
   const matFor = (text) => {
     if (!materials.has(text))
       materials.set(
         text,
-        new T.MeshBasicMaterial({ map: plateArt(text), transparent: true, depthWrite: false, toneMapped: false }),
+        new T.MeshBasicMaterial({
+          map: plateArt(text),
+          transparent: true,
+          depthWrite: false,
+          toneMapped: false,
+        }),
       )
     return materials.get(text)
   }
-  const floor = new T.Mesh(new T.PlaneGeometry(32, 32), new T.ShadowMaterial({ color: 0x08263c, opacity: 0.115 }))
+  const floor = new T.Mesh(
+    new T.PlaneGeometry(32, 32),
+    new T.ShadowMaterial({ color: 0x08263c, opacity: 0.115 }),
+  )
   floor.rotation.x = -Math.PI / 2
   floor.position.y = -0.38
   floor.receiveShadow = true
@@ -161,7 +209,6 @@ export function blockScene(canvas, overlay, ev) {
   let n = 0,
     terrain = [],
     boxes = [],
-    scaffold = [],
     key = '',
     front,
     right
@@ -186,13 +233,14 @@ export function blockScene(canvas, overlay, ev) {
     m.receiveShadow = true
     return m
   }
+  const plate = new T.Group()
   function board(size, space) {
     n = size
     group.clear()
     terrain = []
     boxes = []
     buttons.length = 0
-    scaffold = []
+    plate.clear()
     const dist = 1 + space * 0.26,
       side = (n - 1) * dist + 1.48
     baseLayer(wall, base, -0.292, side + 0.035).castShadow = true
@@ -214,6 +262,8 @@ export function blockScene(canvas, overlay, ev) {
     }
     front = { x: 0, z: side / 2 + 0.27 }
     right = { x: side / 2 + 0.27, z: 0 }
+    plate.add(...group.children.slice())
+    group.add(plate)
   }
   function addCube(k, j) {
     const m = mesh(dome, tiles[j])
@@ -233,13 +283,13 @@ export function blockScene(canvas, overlay, ev) {
     return id
   }
   const pick = new T.Raycaster()
-  const hit = (x, y) => {
+  const pickPiece = (x, y) => {
     pick.setFromCamera(new T.Vector2(x * 2 - 1, 1 - y * 2), camera)
     const ok = pick.intersectObjects(
       buttons.filter((o) => o.visible && o.material !== invisible),
       false,
     )[0]
-    return ok?.object.userData.k
+    return ok?.object.userData
   }
   const project = (x, y, z) => {
     const v = new T.Vector3(x, y, z).project(camera)
@@ -248,7 +298,7 @@ export function blockScene(canvas, overlay, ev) {
   let width = 0,
     height = 0,
     priorSpace = null
-  function paint({ h, selection, ray, angle, tilt, spacing, max, jump = 0, twin = null }) {
+  function paint({ h, selection, ray, angle, tilt, spacing, max, jump = 0, twin = null, twist = null, labels = null }) {
     const w = canvas.clientWidth,
       hh = canvas.clientHeight
     if (!w || !hh) return
@@ -264,6 +314,7 @@ export function blockScene(canvas, overlay, ev) {
       board(sceneN, exp)
       priorSpace = exp
     }
+    plate.visible = floor.visible = !twist || tilt >= 0
     const l = along(h, ray || { side: 'top', x: 0, z: 1 })
     const Y = 1 + 0.58 * exp,
       X = 1 + 0.26 * exp,
@@ -271,7 +322,7 @@ export function blockScene(canvas, overlay, ev) {
     let bi = 0
     for (let k = 0; k < h.length; k++) {
       const { x, z, shadow, dot, t } = terrain[k],
-        pick = selection === k
+        pick = !twist && selection === k
       t.material = pick ? amber : clear
       shadow.visible = h[k] > 0
       dot.visible = !h[k]
@@ -285,21 +336,33 @@ export function blockScene(canvas, overlay, ev) {
         const ghost = ray && glow < 0
         const move = jump > 0 && selected ? jump * 0.29 : 0
         const y = j * Y + 0.5 + move
-        m.position.set(x, y, z)
-        m.material = ghost
-          ? invisible
-          : ray
-            ? glow === 0
-              ? focus
-              : follow
-            : selected || (twin && j >= twin[k])
-              ? yellow
-              : tiles[j]
+        const piece = twist?.pieces[bi]
+        if (piece) {
+          const [px, py, pz] = piece.center
+          const [a, b, c] = piece.basis
+          m.position.set(px, py + n / 2 + twist.lift, pz)
+          rotation.set(a[0], b[0], c[0], 0, a[1], b[1], c[1], 0, a[2], b[2], c[2], 0, 0, 0, 0, 1)
+          m.quaternion.setFromRotationMatrix(rotation)
+        } else {
+          m.position.set(x, y, z)
+          m.quaternion.identity()
+        }
+        m.material = twist
+          ? colouredFaces(twist, piece)
+          : ghost
+            ? invisible
+            : ray
+              ? glow === 0
+                ? focus
+                : follow
+              : selected || (twin && j >= twin[k])
+                ? yellow
+                : tiles[j]
         m.visible = true
         m.castShadow = !ghost
         m.receiveShadow = !ghost
         wire.visible = !!ghost
-        occlusion.visible = j > 0 && exp < 0.63 && !ray
+        occlusion.visible = j > 0 && exp < 0.63 && !ray && !twist
         occlusion.position.set(x, (j - 1) * Y + 0.99, z)
         occlusion.scale.setScalar(1.16 + exp * 0.6)
         plus.visible = minus.visible = selected && !ray
@@ -319,20 +382,26 @@ export function blockScene(canvas, overlay, ev) {
       ss = Math.sin(a)
     const breadth = (n - 1) * X + 1.94,
       H = (top - 1) * Y + 1
-    const span = (Math.abs(ss) + Math.abs(cc)) * breadth
-    const spanY = (H + 0.34) * Math.cos(p) + span * Math.sin(p)
-    const bound = Math.max((span * hh) / w, spanY) * 0.53,
+    // Frame the full diagonal so the model stays the same size as it spins.
+    const span = (twist ? Math.SQRT2 : Math.abs(ss) + Math.abs(cc)) * breadth
+    const spanY = (H + 0.34) * Math.cos(p) + span * Math.abs(Math.sin(p))
+    const spanX = twist ? Math.max(span, n * Math.sqrt(3)) : span
+    const bound = Math.max((spanX * hh) / w, spanY, twist ? n * Math.SQRT2 + 0.89 : 0) * 0.53,
       aspect = w / hh
-    const centre = (H - 0.38) / 2
+    const centre = (H - 0.38) / 2 + (twist?.lift || 0)
     Object.assign(camera, { left: -bound * aspect, right: bound * aspect, top: bound, bottom: -bound })
     camera.position.set(14 * ss * Math.cos(p), centre + 14 * Math.sin(p), 14 * cc * Math.cos(p))
     camera.lookAt(0, centre, 0)
     camera.updateProjectionMatrix()
     camera.updateMatrixWorld()
     gl.render(scene, camera)
-    if (twin && !ray) return
     const g = prep(overlay, w, hh)
     const size = w < 480 ? 11.5 : 14
+    // Keep the named faces fixed to the plate as the viewer goes round it.
+    const zDir = twist && cc < 0 ? -1 : 1,
+      xDir = twist && ss < 0 ? -1 : 1
+    const zName = twist ? twist.labels[zDir === 1 ? 'front' : 'back'] : labels?.front || '正面'
+    const xName = twist ? twist.labels[xDir === 1 ? 'right' : 'left'] : labels?.right || '右面'
     if (!ray && tilt > 14) {
       g.save()
       g.font = '700 ' + (n >= 4 ? size - 1 : size + 1) + 'px -apple-system, sans-serif'
@@ -346,8 +415,8 @@ export function blockScene(canvas, overlay, ev) {
         const q = (i - (n - 1) / 2) * X,
           x = front.z - 0.21
         for (const [t, dx, dz, proj] of [
-          [String.fromCharCode(65 + i), q, x, cc],
-          [String(i + 1), x, -q, ss],
+          [String.fromCharCode(65 + i), q, x * zDir, cc * zDir],
+          [String(i + 1), x * xDir, -q, ss * xDir],
         ]) {
           if (proj < 0.1 && tilt < 79) continue
           const [u, v] = project(dx, -0.045, dz)
@@ -397,8 +466,8 @@ export function blockScene(canvas, overlay, ev) {
       if (!l.length) pill(g, (start[0] + end[0]) / 2, (start[1] + end[1]) / 2, '空', '#534434', size)
     } else {
       for (const [loc, text, sh] of [
-        [front, '正面', cc],
-        [right, '右面', ss],
+        [{ x: 0, z: front.z * zDir }, zName, cc * zDir],
+        [{ x: right.x * xDir, z: 0 }, xName, ss * xDir],
       ]) {
         if ((sh < 0.14 && tilt < 72) || tilt < 10) continue
         const f = project(loc.x, -0.21, loc.z)
@@ -415,7 +484,20 @@ export function blockScene(canvas, overlay, ev) {
           size,
         )
       }
-      if (tilt < 10) pill(g, 49, 24, cc > 0.97 ? '正面' : ss > 0.97 ? '右面' : '側望', '#133948', size)
+      if (tilt < 10) {
+        const label = twist
+          ? tilt < -15
+            ? twist.labels.bottom
+            : Math.abs(cc) > Math.abs(ss)
+              ? zName
+              : xName
+          : cc > 0.97
+            ? zName
+            : ss > 0.97
+              ? xName
+              : labels?.side || '側望'
+        pill(g, 49, 24, label, '#133948', size)
+      }
     }
   }
   let dead = false
@@ -442,10 +524,12 @@ export function blockScene(canvas, overlay, ev) {
       slip,
       softMat.map,
       ...materials.values(),
+      ...stickerMats.values(),
     ])
     scene.traverse((x) => {
       if (x.geometry) pending.add(x.geometry)
-      if (x.material) pending.add(x.material)
+      if (Array.isArray(x.material)) x.material.forEach((m) => pending.add(m))
+      else if (x.material) pending.add(x.material)
     })
     for (const t of pending) {
       t.map?.dispose?.()
@@ -456,5 +540,10 @@ export function blockScene(canvas, overlay, ev) {
     gl.dispose()
     gl.forceContextLoss()
   }
-  return { paint, hit, dispose }
+  return {
+    paint,
+    dispose,
+    hit: (x, y) => pickPiece(x, y)?.k,
+    project,
+  }
 }

@@ -1,9 +1,12 @@
 import { $, $$, on, btn, icon, panel, reduced, dl, clamp } from './dom.js'
 import { keyFor, fromKey, along, dots, impact, names, pos, label, hasCell } from './stack-proof.js'
-import { proof } from './stack-teach.js'
+import { proof, compareStacks } from './stack-teach.js'
+import { twistStarter } from './twist.js'
+import { questionBank } from './block-bank.js'
+import { groundPicker } from './ground.js'
 import { blockScene } from './block-model.js'
 import { slide } from './graphics.js'
-import { views, sides, total, decode, encode } from '../../first-five/src/solid.js'
+import { views, sides, total, decode, encode, satisfied } from '../../first-five/src/solid.js'
 export function extend(lab) {
   const api = lab.stackingTable(),
     base = $('#solid'),
@@ -15,12 +18,19 @@ export function extend(lab) {
   const train = document.createElement('div')
   train.className = 'rayBar'
   $('#projections').after(train)
+  const duel=document.createElement('div')
+  duel.className='compareStacks'
+  duel.innerHTML=btn('compareStacks','六塊和八塊的投影相同嗎？','Boxes','ghost')
+  $('#projections').after(duel)
   const b = document.createElement('div')
   b.className = 'proofWrap'
   b.innerHTML = btn('proof', '為甚麼不能再少？', 'Lightbulb', 'ghost')
   $('#solutions').after(b)
   $('.board-tools .segments').insertAdjacentHTML('beforeend', btn('spread', '拆層', 'Layers3', 'ghost'))
-  $('.board-tools .line').insertAdjacentHTML('afterbegin', btn('cubepng', '儲存此視角', 'Camera', 'only ghost'))
+  $('.board-tools .line').insertAdjacentHTML(
+    'afterbegin',
+    btn('cubepng', '儲存此視角', 'Camera', 'only ghost'),
+  )
   const bar = document.createElement('div')
   bar.className = 'rayRead'
   stage.after(bar)
@@ -38,6 +48,38 @@ export function extend(lab) {
     prevKey = '',
     engine,
     live = false
+  const starter = twistStarter(api, {
+    paint: () => (live ? refresh() : api.draw(starter.model)),
+    project: (x, y, z) => (live ? engine.project(x, y, z) : api.project(x, y, z)),
+    spinView: (degrees) => {
+      moving = null
+      if (live) angle = (angle + degrees) % 360
+      else api.spinView(degrees)
+    },
+    freezeView: () => {
+      moving = null
+      // A fast second swipe may arrive before the snap's final frame.
+      if (live && raf) {
+        cancelAnimationFrame(raf)
+        render()
+      }
+    },
+    resetView: () => {
+      moving = ray = null
+      expanded = false
+      angle = 34
+      tilt = 29
+      spacing = start = 0
+      if (!live) $('[data-do=origin]').click()
+    },
+    sync: () => sync(false),
+  })
+  const ground = groundPicker(api, starter)
+  const questions = questionBank(api, starter, {
+    look: (a, p) => live ? orbit(a,p) : api.lookAt(a,p),
+    project: (x,y,z) => live ? engine.project(x,y,z) : api.project(x,y,z),
+  })
+  api.onView(questions.observe)
   try {
     engine = blockScene(gl, over, (ok) => {
       live = ok
@@ -57,7 +99,8 @@ export function extend(lab) {
       if (f === 1) moving = null
     }
     const jump = start && !reduced() ? Math.max(0, 1 - (performance.now() - start) / 300) ** 2 : 0
-    engine.paint({ ...snap, angle, tilt, spacing, ray, jump })
+    engine.paint({ ...snap, angle, tilt, spacing, ray, jump, twist: starter.model })
+    if (starter.model) questions.observe(angle,tilt)
     if (jump || moving) refresh()
   }
   function refresh() {
@@ -116,9 +159,10 @@ export function extend(lab) {
         title.setAttribute('tabindex', '0')
         title.dataset.w = 'face'
         title.dataset.v = side
-        title.title = '放大' + names[side] + '，再選一格'
+        const name = snap.labels?.[side] || names[side]
+        title.title = snap.labels ? snap.labels.enlarge.replace('{side}',name.toLowerCase()) : '放大' + name + '，再選一格'
         title.setAttribute('aria-label', title.title)
-        title.innerHTML = names[side] + icon('Maximize2', 13)
+        title.innerHTML = name + icon('Maximize2', 13)
       }
       $$('i', node).forEach((d, j) => {
         const t = { side, x: j % n, z: H - Math.floor(j / n) },
@@ -131,7 +175,12 @@ export function extend(lab) {
           d.setAttribute('role', 'button')
           const targets = along(h, t).length
           d.title =
-            label(t) + '，' + (hasCell(target, t) ? '目標有積木' : '目標空白') + '，現時沿線 ' + targets + ' 塊'
+            label(t) +
+            '，' +
+            (hasCell(target, t) ? '目標有積木' : '目標空白') +
+            '，現時沿線 ' +
+            targets +
+            ' 塊'
           d.setAttribute('aria-label', d.title)
         }
         d.tabIndex =
@@ -147,9 +196,18 @@ export function extend(lab) {
   function sync(reset = true) {
     const old = snap
     snap = api.read()
+    stage.dataset.exercise=snap.index>=0&&!snap.studio&&!snap.resized?'B'+String(snap.index+1).padStart(2,'0'):'B01'
+    duel.hidden=snap.studio||snap.index!==0||snap.target.n!==2
     const { h, selection: k, target, matrix, studio } = snap,
       n = target.n
     const key = [snap.index, studio, n, studio ? '' : encode(target)].join(',')
+    if (key !== prevKey)
+      b.innerHTML = btn(
+        'proof',
+        snap.objective === 'max' ? '為甚麼不能再多？' : '為甚麼不能再少？',
+        'Lightbulb',
+        'ghost',
+      )
     if (prevKey && key !== prevKey) recall()
     if (!old.matrix && matrix) recall()
     if (ray && ray.side !== 'top' && ray.z > Math.max(1, ...h, ...target.front)) recall()
@@ -158,13 +216,32 @@ export function extend(lab) {
     tray.hidden = !live || matrix
     base.dataset.mode = live ? 'gl' : 'soft'
     base.tabIndex = live ? -1 : 0
-    if (!live) api.draw()
     $('.playbox').classList.toggle('matrixMode', matrix)
     $('.playbox').classList.toggle('inspectMode', !!ray)
     for (const q of ['spread', 'cubepng']) $('[data-w=' + q + ']').hidden = !live || matrix
     $('[data-w=spread]').setAttribute('aria-pressed', String(expanded))
     b.hidden = studio
     cells(reset)
+    if (!studio && snap.index === 0) {
+      const qty = total(h),
+        ok = satisfied(h, target)
+      $('#task').textContent = !ok
+        ? '先砌出符合三幅投影圖的立體。'
+        : qty === 8
+          ? '移除一塊，三幅圖都不變嗎？'
+          : qty === 7
+            ? '還能移除哪一塊？'
+            : '保持三幅圖不變，五塊夠嗎？'
+      if (!ok && qty < 6 && qty > 0) $('#result').textContent = '看看哪個方向少了一格。'
+    }
+    const fromCube = starter.update(snap)
+    questions.update(snap)
+    ground.update(snap)
+    if (!starter.model && tilt < 0) {
+      tilt = 29
+      if (moving) moving.from[1] = tilt
+    }
+    if (!live) api.draw(starter.model)
     const cube = pos(k, n)
     const picked = pos(k, n) + ' · ' + h[k] + ' 層'
     const sel = h[k] ? cube + ' 最上方的積木投影在三個圓圈內。' : '選一格投影，看看哪些積木在同一直線上。'
@@ -188,18 +265,15 @@ export function extend(lab) {
       train.innerHTML = `<b>${label(ray)}</b><span>${order}</span><p>${alt}</p>`
       bar.innerHTML = `<div><b>${label(ray)}</b><small>${order}</small></div><div class="wline">${live ? btn('rayAlign', '沿線看', 'ScanEye', 'ghost') : ''}${btn('clearRay', '退出透視', 'X', 'only ghost')}</div>`
       if (!live) train.innerHTML += btn('clearRay', '返回', 'X', 'ghost')
-    } else train.innerHTML = `<span>${sel}點選方格追蹤。</span>`
-    if (!studio && snap.index === 0) {
-      const qty = total(h)
-      $('#task').textContent =
-        qty === 8 ? '移除一塊，三幅圖都不變嗎？' : qty === 7 ? '還能移除哪一塊？' : '保持三幅圖不變，五塊夠嗎？'
-      if (qty < 6 && qty > 0) $('#result').textContent = '看看哪個方向少了一格。'
-    }
+    } else if (fromCube) train.textContent = fromCube
+    else train.innerHTML = `<span>${sel}點選方格追蹤。</span>`
     if (live && !matrix) refresh()
   }
   on({
     proof: () => proof(snap),
+    compareStacks:()=>{starter.pause();compareStacks(snap.target)},
     spread: () => {
+      starter.leave()
       expanded = !expanded
       if (ray) ray = null
       orbit(expanded ? 34 : angle, expanded ? 34 : Math.max(tilt, 17), expanded ? 1 : 0)
@@ -217,7 +291,10 @@ export function extend(lab) {
         mat = $('.projection[data-facing=' + s + '] .miniGrid')
       const d = panel(
         names[s] + '　·　選格追蹤',
-        `<div class="bigProj"><div class="bigView" style="--n:${n};--h:${mat.children.length / n}">${$$('i', mat)
+        `<div class="bigProj"><div class="bigView" style="--n:${n};--h:${mat.children.length / n}">${$$(
+          'i',
+          mat,
+        )
           .map(
             (el) =>
               `<button data-w="magnify" data-v="${el.dataset.v}" class="${el.className}" aria-label="${el.title}" title="${el.title}"></button>`,
@@ -259,14 +336,16 @@ export function extend(lab) {
     const blob = await slide([gl, over], {
       title: ray ? label(ray) : '三面砌圖　' + target.n + ' × ' + target.n,
       tag: '共 ' + total(h) + ' 塊',
-      caption: ray
-        ? train.innerText.replace(/\s+/g, ' ')
-        : '已選位置 ' +
-          pos(selection, target.n) +
-          '，高 ' +
-          h[selection] +
-          ' 層。' +
-          (expanded ? '拆層圖，空隙只用作展示。' : ''),
+      caption: starter.model
+        ? gl.getAttribute('aria-label').split('。')[0]
+        : ray
+          ? train.innerText.replace(/\s+/g, ' ')
+          : '已選位置 ' +
+            pos(selection, target.n) +
+            '，高 ' +
+            h[selection] +
+            ' 層。' +
+            (expanded ? '拆層圖，空隙只用作展示。' : ''),
       note: '題碼 ' + encode(target) + '　·　由底疊起，每格最多五塊。',
       background: '#e1eff3',
     })
@@ -293,7 +372,7 @@ export function extend(lab) {
   }
   let drag = null
   gl.onpointerdown = (e) => {
-    if (!e.isPrimary) return
+    if (!e.isPrimary || e.button !== 0) return
     gl.setPointerCapture(e.pointerId)
     moving = null
     drag = { x: e.clientX, y: e.clientY, angle, tilt, slip: false }
@@ -306,7 +385,7 @@ export function extend(lab) {
     if (!drag.slip && Math.hypot(x, y) < 5) return
     drag.slip = true
     angle = drag.angle - (x / gl.clientWidth) * 194
-    tilt = clamp(drag.tilt + (y / gl.clientHeight) * 105, 0, 89.995)
+    tilt = clamp(drag.tilt + (y / gl.clientHeight) * 105, starter.model ? -89.995 : 0, 89.995)
     refresh()
   }
   gl.onpointercancel = gl.onlostpointercapture = () => {
@@ -333,12 +412,17 @@ export function extend(lab) {
       orbit(angle + 90, tilt, spacing)
       return
     }
-    if (!['ArrowRight', 'ArrowLeft', 'ArrowDown', 'ArrowUp', '+', '-', '=', 'Backspace'].includes(e.key)) return
+    if (!['ArrowRight', 'ArrowLeft', 'ArrowDown', 'ArrowUp', '+', '-', '=', 'Backspace'].includes(e.key))
+      return
     base.dispatchEvent(new KeyboardEvent('keydown', { key: e.key, cancelable: true }))
     e.preventDefault()
   }
   document.addEventListener('click', (e) => {
     const act = e.target.closest('[data-do]')?.dataset.do
+    if (act === 'restart') {
+      starter.restart()
+      questions.restart()
+    }
     if (act === 'origin' || act === 'restart') {
       recall()
       sync(false)
@@ -356,6 +440,10 @@ export function extend(lab) {
   addEventListener('hashchange', launch)
   return {
     getCode: () =>
-      snap.studio ? '' : snap.index === -1 ? encode(snap.target) : 'B' + String(snap.index + 1).padStart(2, '0'),
+      snap.studio
+        ? ''
+        : snap.index === -1 || snap.resized
+          ? encode(snap.target)
+          : 'B' + String(snap.index + 1).padStart(2, '0'),
   }
 }
