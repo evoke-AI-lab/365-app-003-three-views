@@ -59,7 +59,7 @@ export function proof({ h, selection, target, history, index, objective }) {
  <h4>逐層數，為甚麼至少要 ${D.bound} 塊？</h4>
  <div class="bounds">${D.groups.map((g) => `<div><b>第 ${g.height} 層</b><span>${g.height === 1 ? '上面圖有 ' + g.minimum + ' 個底格。' : '正面要 ' + g.front + ' 列，右面要 ' + g.right + ' 排。'}</span><b>≥ ${g.minimum}</b></div>`).join('')}</div>
  <p>每塊積木只能佔一列和一排。上層取兩者中較大的數，逐層相加便得到一個下限。</p>
- <p class="reasonBox">${D.bound === D.min ? '下面有 ' + D.min + ' 塊的實例，剛好達到下限。' + (index === 0 ? '在四個底格上加兩塊積木。第二層要放在對角位置，才能同時覆蓋兩列和兩排。' : '所以不可能再少。') : '下限未必可以達到。空格不能放積木，上層要由下層承托。逐格試遍可行高度並核對三個視圖後，發現至少要 ' + D.min + ' 塊才有解。'}</p>
+ <p class="reasonBox">${D.bound === D.min ? '按下方「' + D.min + ' 塊」可查看剛好達到下限的砌法。' + (index === 0 ? '在四個底格上加兩塊積木。第二層要放在對角位置，才能同時覆蓋兩列和兩排。' : '所以不可能再少。') : '下限未必可以達到。空格不能放積木，上層要由下層承托。逐格試遍可行高度並核對三個視圖後，發現至少要 ' + D.min + ' 塊才有解。'}</p>
  ${maximize ? '</details>' : ''}
  <h4>${unique ? '驗證這個數量' : '選擇數量並驗證'}</h4>
  <div class="countStrip">${D.rows.map(([count, v]) => `<button data-w="tryCount" data-v="${count}" aria-label="${count} 塊，${v} 種" style="--weight:${Math.ceil(Math.sqrt(Number(v) / Math.max(...D.rows.map((q) => Number(q[1])))) * 90) + 6}%"><b>${count}</b> 塊</button>`).join('')}</div>
@@ -79,5 +79,9 @@ export function proof({ h, selection, target, history, index, objective }) {
     $('.solStrip', answer).innerHTML = D.samples(count).map(diagram).join('')
   }
   on({ twins: () => twins(D, selected), tryCount: choose, closeProof: () => answer.close() }, answer)
+  if (maximize) {
+    const extension = $('details:not(.wminor)', answer)
+    extension.addEventListener('toggle', () => choose(extension.open ? D.min : D.max))
+  }
   choose(selected)
 }

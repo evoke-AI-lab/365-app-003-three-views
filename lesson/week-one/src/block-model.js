@@ -6,6 +6,24 @@ import { prep, pill, lines } from './graphics.js'
 import { clamp } from './dom.js'
 const rad = (x) => (Math.PI * x) / 180
 const SIZE = 0.974
+// At small sizes the edge of the canvas can push a face name back onto
+// a coordinate. Move outwards first, then along the edge if necessary.
+function placeFace(g, text, size, [x, y], dx, dy, w, h, reserved) {
+  g.font = '650 ' + size + 'px -apple-system, "PingFang HK",sans-serif'
+  const rx = g.measureText(text).width / 2 + size * 0.8, ry = size
+  const tryAt = (distance, slide) => {
+    const u = clamp(x + distance * dx - slide * dy, rx + 2, w - rx - 2)
+    const v = clamp(y + distance * dy + slide * dx, ry + 2, h - ry - 2)
+    if (reserved.some(r => Math.abs(r.u - u) < rx + r.rx + 4 && Math.abs(r.v - v) < ry + r.ry + 4))
+      return false
+    reserved.push({ u, v, rx, ry })
+    pill(g, u, v, text, '#16394adc', size)
+    return true
+  }
+  for (let d = 23; d <= 55; d += 4) if (tryAt(d, 0)) return
+  for (let s = 6; s <= Math.max(w, h); s += 6)
+    if (tryAt(38, s) || tryAt(38, -s)) return
+}
 const sheet = (text = '', face = false) => {
   const c = document.createElement('canvas')
   c.width = c.height = 256
@@ -397,6 +415,7 @@ export function blockScene(canvas, overlay, ev) {
     gl.render(scene, camera)
     const g = prep(overlay, w, hh)
     const size = w < 480 ? 11.5 : 14
+    const reserved = []
     // Keep the named faces fixed to the plate as the viewer goes round it.
     const zDir = twist && cc < 0 ? -1 : 1,
       xDir = twist && ss < 0 ? -1 : 1
@@ -424,6 +443,7 @@ export function blockScene(canvas, overlay, ev) {
           g.strokeText(t, u, v)
           g.fillStyle = '#183f4f'
           g.fillText(t, u, v)
+          reserved.push({ u, v, rx: g.measureText(t).width / 2, ry: (size + 1) / 2 })
         }
       }
       g.restore()
@@ -475,14 +495,7 @@ export function blockScene(canvas, overlay, ev) {
           dx = f[0] - o[0],
           dy = f[1] - o[1],
           length = Math.hypot(dx, dy) || 1
-        pill(
-          g,
-          clamp(f[0] + (dx / length) * 23, 29, w - 29),
-          clamp(f[1] + (dy / length) * 20, 17, hh - 16),
-          text,
-          '#16394adc',
-          size,
-        )
+        placeFace(g, text, size, f, dx / length, dy / length, w, hh, reserved)
       }
       if (tilt < 10) {
         const label = twist

@@ -136,16 +136,33 @@
 .w1.wstage.blocks .blockhead {
   margin-bottom: 12px;
 }
-.w1.wfocus.blocks .workspace {
-  grid-template-columns: minmax(0, 1fr);
+/* Give the flex canvas a definite height when the target column is hidden. */
+.w1.wstage.wfocus.blocks .frame {
+  padding-block: 8px;
+}
+.w1.wstage.wfocus.blocks .frame .workspace {
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  height: calc(var(--extent) - 16px);
   margin: 0;
 }
-.w1.wfocus.blocks :is(.target, .blockhead) {
+.w1.wstage.wfocus.blocks .frame .playbox {
+  position: relative;
+  top: auto;
+  align-self: stretch;
+  min-height: 0;
+}
+.w1.wstage.wfocus.blocks .frame :is(.target, .blockhead, .primaryCue) {
   display: none;
 }
-.w1.wfocus.blocks .blockstage {
-  height: calc(var(--extent) - 175px);
-  min-height: 180px;
+.w1.wstage.wfocus.blocks .frame .playbox .blockstage {
+  height: auto;
+  min-height: 0;
+}
+@media (max-height: 460px) {
+  .w1.wstage.wfocus.blocks .frame .playbox :is(.board-tools, .board-bottom) {
+    display: none;
+  }
 }
 .w1.wstage.puppet .puppetdesk {
   width: 96vw;

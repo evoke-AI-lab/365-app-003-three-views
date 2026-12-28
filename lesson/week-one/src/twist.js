@@ -2,7 +2,6 @@
 import { $, $$, icon, on, reduced, clamp } from './dom.js'
 import {
   colours,
-  createCube,
   rotate,
   pose,
   inspect,
@@ -12,10 +11,10 @@ import {
   planTurns,
 } from './twist-model.js'
 import { twistTexts } from './twist-words.js'
+import { newGame, readTurns, saveTurns, turnLimit } from './study-progress.js'
 import { pos } from './stack-proof.js'
 
 const format = (text, values) => text.replace(/\{(\w+)\}/g, (_, key) => values[key])
-const newGame = (n) => ({ cube: createCube(n), past: [], future: [], plan: [], pick: '' })
 const sizeName = (n) => [n, n, n].join('×')
 const full = (s) =>
   s.cubeSize && s.target.n === s.cubeSize && !s.matrix && !s.studio && s.h.every((v) => v === s.cubeSize)
@@ -208,6 +207,8 @@ export function twistStarter(api, { paint, project, freezeView, spinView, resetV
         game.past.push(action === 'auto' ? { ...move, auto: true } : move)
       }
       if (!game.past.length) game.pick = ''
+      if (game.past.length >= turnLimit) automatic = false
+      api.changed()
     }
     current = modelPose()
     show()
@@ -226,6 +227,12 @@ export function twistStarter(api, { paint, project, freezeView, spinView, resetV
   // exact quarter turn. A subsequent press can finish a pending snap early.
   function settle(move, from = 0, action = 'turn') {
     guide(null)
+    // Use the normal snap-back path for a drag at the history limit.
+    // Undo stays available and frees room for a different turn.
+    if (action !== 'undo' && games[n].past.length >= turnLimit) {
+      automatic = false
+      move = null
+    }
     const to = move ? move.dir * 90 : 0
     const slice = move || drag?.choice
     drag = null
@@ -346,6 +353,14 @@ export function twistStarter(api, { paint, project, freezeView, spinView, resetV
     if (document.hidden) pause()
   })
   window.addEventListener('pagehide', () => pause())
+  // Events in the classroom toolbar are retargeted by its shadow root.
+  // Stop on open, including keyboard-initiated projections.
+  window.addEventListener('dd365:panel-open', () => {
+    if (active) {
+      pause()
+      finish()
+    }
+  })
   document.addEventListener(
     'keydown',
     (e) => {
@@ -449,6 +464,9 @@ export function twistStarter(api, { paint, project, freezeView, spinView, resetV
                 : n === 3 && game.past.length === 1 && first.layer === 1
                   ? t.middleMoved
                   : format(t.moved, { pieces: n * n }))
+    const fullHistory = game.past.length >= turnLimit
+    autoButton.disabled = stepButton.disabled = fullHistory
+    if (fullHistory) $('#result').textContent = format(t.moves, { moves: game.past.length + ' / ' + turnLimit }) + ' · ' + t.undo
     $('#matches').textContent = turned
       ? predicted
         ? game.pick === star.face
@@ -513,7 +531,11 @@ export function twistStarter(api, { paint, project, freezeView, spinView, resetV
     pause(false)
     cancel()
     n = s.cubeSize
-    if (reset) games[n] = newGame(n)
+    if (reset) {
+      const game = games[n]
+      if (game.past.length || game.future.length || game.pick) api.changed()
+      games[n] = newGame(n)
+    }
     linked = null
     active = true
     current = modelPose()
@@ -541,6 +563,7 @@ export function twistStarter(api, { paint, project, freezeView, spinView, resetV
       twistPick: (side) => {
         if (!active || games[n].past.length || pending || drag) return
         pause()
+        if (games[n].pick !== side) api.changed()
         games[n].pick = side
         show()
       },
@@ -556,6 +579,36 @@ export function twistStarter(api, { paint, project, freezeView, spinView, resetV
     new MutationObserver(sync).observe(host, { attributes: true, attributeFilter: ['lang'] })
   })
   return {
+    snapshot() {
+      pause()
+      finish()
+      return {
+        active, linked: linked?.n || 0,
+        two: saveTurns(games[2]), three: saveTurns(games[3]),
+      }
+    },
+    prepareRestore(data, size, row) {
+      const check = api.check
+      const two = data ? readTurns(data.two, 2, check) : newGame(2)
+      const three = data ? readTurns(data.three, 3, check) : newGame(3)
+      if (data) {
+        check(typeof data.active === 'boolean' && [0,2,3].includes(data.linked))
+        if (data.active)
+          check(size && !row.matrix && !data.linked && row.grid.length === size**2 && row.grid.every(z=>z===size))
+        if (data.linked) check(size === data.linked && row.grid.length === size**2)
+      }
+      return (suspended = false) => {
+        stop()
+        games[2] = two
+        games[3] = three
+        n = size || 2
+        active = !suspended && !!data?.active
+        linked = !suspended && data?.linked ? { n, ...inspect(games[n].cube).star } : null
+        questionTip = ''
+        if (active) current = modelPose()
+        resetView()
+      }
+    },
     get model() {
       return current
     },
