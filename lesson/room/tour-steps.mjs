@@ -16,7 +16,7 @@ const tracks = {
       [
         [
           "study",
-          "#solid"
+          ".realBlocks, #solid"
         ],
         [
           "study",
@@ -72,7 +72,7 @@ const tracks = {
       [
         [
           "star",
-          "#solid"
+          ".realBlocks, #solid"
         ],
         [
           "star",
@@ -146,7 +146,7 @@ const tracks = {
         ],
         [
           "select",
-          "#solid"
+          ".realBlocks, #solid"
         ]
       ],
       [
@@ -204,7 +204,7 @@ const tracks = {
         ],
         [
           "select",
-          "#solid"
+          ".realBlocks, #solid"
         ]
       ],
       [
@@ -228,6 +228,10 @@ const tracks = {
         ]
       ],
       [
+        [
+          "doneModel",
+          "if:[data-do=compare]:not(:disabled)|#result"
+        ],
         [
           "result",
           "#result"

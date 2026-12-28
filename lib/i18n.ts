@@ -2485,11 +2485,11 @@ export const dd365Tutorial = {
       ],
       "star": [
         "找出星星",
-        "先在色格上找星星。拖動扭計骰旁邊的空位可以轉換視角，拖動色格才會扭動一層。"
+        "看看星星貼在哪個色格。拖動空白處可以轉換視角，拖動色格會扭動一層。"
       ],
       "pick": [
-        "猜星星會去哪裏",
-        "看題目要扭哪一層。在正面、右面或上面三幅圖中，點選你預計會見到星星的一面。"
+        "預測星星的位置",
+        "先看題目指定扭動哪一層。轉動後，哪一面會看見星星？點選正面、右面或上面。"
       ],
       "twist": [
         "試扭一次",
@@ -2520,8 +2520,8 @@ export const dd365Tutorial = {
         "按右箭嘴到下一題。開始砌積木後，教學會帶你選格和調整高度。"
       ],
       "choose": [
-        "選擇挑戰",
-        "按「選題」揀一道想試的挑戰。"
+        "選題",
+        "按「選題」，選擇想試的挑戰。"
       ],
       "save": [
         "保留進度",
@@ -2532,8 +2532,8 @@ export const dd365Tutorial = {
         "點一下高度表中的方格。留意下方的「正面」，用它辨認前後方向。"
       ],
       "select": [
-        "點選底板的位置",
-        "點一下底板或積木，看看下方的格號和層數。拖動空位可以轉換視角。"
+        "選一格",
+        "點選底板或積木，看看格號和層數。想用數字調整層數，可以按上方的「高度表」。"
       ],
       "digits": [
         "填入高度",
@@ -2578,6 +2578,10 @@ export const dd365Tutorial = {
       "review": [
         "回看砌法",
         "按這裏查看已吻合的砌法。如果有幾種，可以比較所用積木的數量。"
+      ],
+      "doneModel": [
+        "核對三面和總數",
+        "看看結果，核對三面是否吻合，再數一數用了多少塊。你能解釋每一塊的作用嗎？"
       ]
     }
   },
@@ -2630,11 +2634,11 @@ export const dd365Tutorial = {
       ],
       "star": [
         "Find the star",
-        "Find the star on a coloured square. Drag the background to change the view, or a square to turn a layer."
+        "Find the square with the star. Drag empty space to change your view. Drag a coloured square to turn a layer."
       ],
       "pick": [
-        "Predict the face",
-        "Check which layer will turn. Choose the front, right or top picture where you think the star will appear."
+        "Predict the star’s position",
+        "Read which layer will turn. Choose the front, right or top view to predict where the star will appear."
       ],
       "twist": [
         "Try one turn",
@@ -2665,8 +2669,8 @@ export const dd365Tutorial = {
         "Press the right arrow for the next puzzle. The building guide will show you how to select a cell and set its height."
       ],
       "choose": [
-        "Choose a challenge",
-        "Open the puzzle list and choose another challenge."
+        "Choose a puzzle",
+        "Open the list and choose a challenge."
       ],
       "save": [
         "Keep your progress",
@@ -2677,8 +2681,8 @@ export const dd365Tutorial = {
         "Tap a cell in the height table. Use the front label below the grid to orient yourself."
       ],
       "select": [
-        "Select a position",
-        "Select the base or a stack. Find its position and height below. Drag empty space to rotate the view."
+        "Select a stack",
+        "Select a square or a stack and find its label and height. To set a number, switch to the height grid above."
       ],
       "digits": [
         "Set the height",
@@ -2723,6 +2727,10 @@ export const dd365Tutorial = {
       "review": [
         "Review a solution",
         "Open your matching builds. If you have more than one, compare their block counts."
+      ],
+      "doneModel": [
+        "Check the views and count",
+        "Check the three views and how many blocks you used. Can you explain why each block is needed?"
       ]
     }
   }
