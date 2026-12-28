@@ -3,14 +3,19 @@ import { distributions, pos, impact, names } from './stack-proof.js'
 import { twins } from './twins.js'
 import { total, same } from '../../first-five/src/solid.js'
 export const tally = (n) => BigInt(n).toLocaleString('en')
-export function proof({ h, selection, target, history, index }) {
+export function compareStacks(target){
+  const d=distributions(target)
+  if(d && d.min!==d.max)twins(d,d.min)
+}
+export function proof({ h, selection, target, history, index, objective }) {
   const D = distributions(target)
   if (!D) return
   const n = target.n,
     p = pos(selection, n),
     removed = impact(h, selection)
   const unique = D.min === D.max
-  let selected = D.min
+  const maximize = objective === 'max'
+  let selected = maximize ? D.max : D.min
   const display = (v) =>
     `<div class="proofGrid" style="--n:${n}" aria-label="按上視圖排列的高度">${Array.from({ length: n }, (_, j) =>
       v
@@ -21,7 +26,7 @@ export function proof({ h, selection, target, history, index }) {
   const diagram = (v) =>
     `<div class="solGrid">${display(v)}<small>${history.some((x) => same(x, v)) ? icon('Check', 14) + ' 已砌成' : '正面'}</small></div>`
   const answer = panel(
-    '怎樣證明已是最少？',
+    maximize ? '怎樣證明已是最多？' : '怎樣證明已是最少？',
     `
  <div class="firstProof">
  <div><div class="wlabel">${n} × ${n} 底板　·　所有合法高度表</div><h3>${unique ? '只能是 ' + D.min : D.min + ' 至 ' + D.max} 塊</h3><p>共 ${tally(D.count)} 種砌法，三視圖保持不變。</p></div>
@@ -48,10 +53,14 @@ export function proof({ h, selection, target, history, index }) {
          .join('')}</div>`
      : ''
  }
+ ${maximize ? `<h4>逐柱數，為甚麼最多只有 ${D.max} 塊？</h4>
+ <p class="reasonBox">上面圖決定哪幾格必須留空。其餘每格的柱高，均不能超過正面圖和右面圖所示的較低上限。把每根柱都砌到這個上限，再將各柱的高度相加，便得到 ${D.max} 塊。</p>
+ <details><summary>延伸探究：最少可以用多少塊？</summary>` : ''}
  <h4>逐層數，為甚麼至少要 ${D.bound} 塊？</h4>
  <div class="bounds">${D.groups.map((g) => `<div><b>第 ${g.height} 層</b><span>${g.height === 1 ? '上面圖有 ' + g.minimum + ' 個底格。' : '正面要 ' + g.front + ' 列，右面要 ' + g.right + ' 排。'}</span><b>≥ ${g.minimum}</b></div>`).join('')}</div>
  <p>每塊積木只能佔一列和一排。上層取兩者中較大的數，逐層相加便得到一個下限。</p>
  <p class="reasonBox">${D.bound === D.min ? '下面有 ' + D.min + ' 塊的實例，剛好達到下限。' + (index === 0 ? '在四個底格上加兩塊積木。第二層要放在對角位置，才能同時覆蓋兩列和兩排。' : '所以不可能再少。') : '下限未必可以達到。空格不能放積木，上層要由下層承托。逐格試遍可行高度並核對三個視圖後，發現至少要 ' + D.min + ' 塊才有解。'}</p>
+ ${maximize ? '</details>' : ''}
  <h4>${unique ? '驗證這個數量' : '選擇數量並驗證'}</h4>
  <div class="countStrip">${D.rows.map(([count, v]) => `<button data-w="tryCount" data-v="${count}" aria-label="${count} 塊，${v} 種" style="--weight:${Math.ceil(Math.sqrt(Number(v) / Math.max(...D.rows.map((q) => Number(q[1])))) * 90) + 6}%"><b>${count}</b> 塊</button>`).join('')}</div>
  <div class="proofCount" aria-live="polite"></div>
@@ -70,5 +79,5 @@ export function proof({ h, selection, target, history, index }) {
     $('.solStrip', answer).innerHTML = D.samples(count).map(diagram).join('')
   }
   on({ twins: () => twins(D, selected), tryCount: choose, closeProof: () => answer.close() }, answer)
-  choose(D.min)
+  choose(selected)
 }

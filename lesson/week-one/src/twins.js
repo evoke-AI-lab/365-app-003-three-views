@@ -76,7 +76,7 @@ export function twins(D, count) {
    .join('')}</div>
  <div class="pairStatus" aria-live="polite"></div>
  <div class="pairViews"></div>
- <div class="pairEnd">${btn('faceBoth', '立體', 'Boxes', '', 'free')}${btn('traceBoth', '追同一格', 'ScanLine')}</div>`,
+ <div class="pairEnd">${btn('faceBoth', '立體', 'Boxes', '', 'free')}${btn('traceBoth', '追同一格', 'ScanLine')}${$('dd365-bar')?btn('pairRecord','放入我的回答','Pencil','fill'):''}</div>`,
     'twinLab',
     '',
     () => {
@@ -212,7 +212,15 @@ export function twins(D, count) {
     }
     refresh()
   }
-  on({ choosePair: choose, faceBoth: face, traceBoth: traceOne }, d)
+  on({ choosePair: choose, faceBoth: face, traceBoth: traceOne, pairRecord:()=>{
+    const code=$('.blockstage')?.dataset.exercise||'B01'
+    const observations=pair.map((stack,i)=>{
+      const through=trace?along(stack,trace).map(([k])=>pos(k,n)):[]
+      return labels[i]+'有 '+total(stack)+' 塊'+(through.length?'，'+label(trace)+' 的視線穿過 '+through.length+' 塊':'')
+    })
+    d.close()
+    window.dispatchEvent(new CustomEvent('dd365:add-evidence',{detail:{code,text:observations.join('。')+'。'}}))
+  } }, d)
   for (const c of stages) {
     c.onpointerdown = (e) => {
       if (!e.isPrimary) return

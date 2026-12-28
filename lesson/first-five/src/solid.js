@@ -8,6 +8,28 @@ export function parseStack(rows) {
 export const same = (a, b) => a.length === b.length && a.every((z, i) => z === b[i])
 export const validStack = (h, n) =>
   Array.isArray(h) && h.length === n * n && h.every((v) => Number.isInteger(v) && v >= 0 && v <= LIMIT)
+
+// A1 is always the front-left cell. Only the row stride changes, even when
+// the camera is looking at the board from another side. Never crop a stack.
+export function resizeStack(h, n) {
+  if (!Number.isInteger(n) || n < 2 || n > 5) return null
+  const old = Math.sqrt(h.length)
+  const next = Array(n * n).fill(0)
+  for (let i = 0; i < h.length; i++) {
+    if (!h[i]) continue
+    const x = i % old, y = Math.floor(i / old)
+    if (x >= n || y >= n) return null
+    next[y * n + x] = h[i]
+  }
+  return next
+}
+export function resizeTarget(t, n) {
+  if (t.n === n) return t
+  const top = resizeStack(t.top, n)
+  if (!top) return null
+  const fit = (line) => Array.from({ length: n }, (_, i) => line[i] ?? 0)
+  return { n, front: fit(t.front), right: fit(t.right), top }
+}
 export function views(h) {
   const n = Math.sqrt(h.length)
   if (!Number.isInteger(n) || n < 2 || n > 5 || !validStack(h, n)) throw Error('積木高度不正確')
@@ -129,7 +151,7 @@ const collection = [
   ['庭院', '232/302/223', '111/101/111', '四角必須一樣高嗎？'],
   ['燈塔', '040/111/202', '000/000/000', '先砌出腳印，最後挑戰最少。'],
   ['雙峰', '303/212/102', '000/000/000', '兩邊都要有高塔。'],
-  ['積木字母', '311/020/211', '000/000/000', '同一幅正面圖最多可用多少塊積木？'],
+  ['積木字母', '311/020/211', '000/000/000', '保持三個視圖不變，最多可用多少塊積木？', 'max'],
   ['空中花園', '1232/2002/1002/2212', '0000/0000/0000/0000', '避開中間空地，從外圍開始。'],
   ['棋盤', '0103/2030/0102/3010', '0000/0000/0000/0000', '相鄰的方格都有空位。'],
   ['碼頭', '2202/0110/0110/3033', '0000/0000/0000/0000', '找出必須達到三層的位置。'],
@@ -145,10 +167,11 @@ const collection = [
     '試用兩種砌法得出相同的三視圖。',
   ],
 ]
-export const levels = collection.map(([name, pattern, init, task], i) => ({
+export const levels = collection.map(([name, pattern, init, task, objective], i) => ({
   name,
   index: i,
   target: views(parseStack(pattern)),
   initial: parseStack(init),
   task,
+  objective,
 }))
