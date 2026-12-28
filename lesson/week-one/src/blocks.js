@@ -37,6 +37,7 @@ export function extend(lab) {
   const gl = $('.realBlocks'),
     over = $('.modelInk')
   let snap = api.read(),
+    draftHash = location.hash,
     ray = null,
     angle = 34,
     tilt = 29,
@@ -80,6 +81,34 @@ export function extend(lab) {
     project: (x,y,z) => live ? engine.project(x,y,z) : api.project(x,y,z),
   })
   api.onView(questions.observe)
+  api.study({
+    settle: starter.settle,
+    save() {
+      return { version: 1, twists: starter.snapshot(), practice: questions.snapshot() }
+    },
+    prepare(data, lesson, row) {
+      if (data !== undefined) api.check(data?.version === 1 && data.twists && data.practice)
+      const size = row.studio ? 0 : lesson.cubeSize || (lesson.index === 0 ? 2 : 0)
+      const restoreTwists = starter.prepareRestore(data?.twists, size, row)
+      const restorePractice = questions.prepareRestore(data?.practice, size, row.studio ? -1 : lesson.index)
+      return (suspended = false) => {
+        restoreTwists(suspended)
+        restorePractice(suspended)
+        sync()
+        if (suspended && data) {
+          // Keep the restored attempts available to other questions while the
+          // author edits. Resume the original panel only on an explicit return.
+          const { active, linked } = data.twists
+          const { selected, needsStart } = data.practice
+          return {
+            version: 1,
+            twists: { ...starter.snapshot(), active, linked },
+            practice: { ...questions.snapshot(), selected, needsStart },
+          }
+        }
+      }
+    },
+  })
   try {
     engine = blockScene(gl, over, (ok) => {
       live = ok
@@ -196,6 +225,9 @@ export function extend(lab) {
   function sync(reset = true) {
     const old = snap
     snap = api.read()
+    // Several fragment changes can queue before the first one is handled.
+    // The draft belongs to the address where editing began.
+    if (snap.studio && !old.studio) draftHash = location.hash
     stage.dataset.exercise=snap.index>=0&&!snap.studio&&!snap.resized?'B'+String(snap.index+1).padStart(2,'0'):'B01'
     duel.hidden=snap.studio||snap.index!==0||snap.target.n!==2
     const { h, selection: k, target, matrix, studio } = snap,
@@ -346,7 +378,7 @@ export function extend(lab) {
             h[selection] +
             ' 層。' +
             (expanded ? '拆層圖，空隙只用作展示。' : ''),
-      note: '題碼 ' + encode(target) + '　·　由底疊起，每格最多五塊。',
+      note: '由底疊起，每格最多五塊。',
       background: '#e1eff3',
     })
     dl('三面砌圖-' + total(h) + '塊.png', blob)
@@ -430,14 +462,37 @@ export function extend(lab) {
   })
   new MutationObserver(() => sync()).observe($('#projections'), { childList: true })
   new ResizeObserver(refresh).observe(stage)
-  function launch() {
+  let deciding = false
+  async function launch(event) {
+    if (event?.newURL && event.newURL !== location.href) return
     const code = location.hash.slice(1).toUpperCase()
-    if (/^B(0[1-9]|1\d|2[0-4])$/.test(code)) api.open(Number(code.slice(1)) - 1)
-    else if (decode(code)) api.code(code)
+    const numbered = /^B(0[1-9]|1\d|2[0-4])$/.test(code)
+    if (!numbered && !decode(code)) return
+    // Keep the classroom prompt and the board on the same question. A hash
+    // change arrives before the author can decide whether to discard a draft.
+    // Rewind just the fragment, then follow the link once on confirmation.
+    if (event?.oldURL && api.read().studio) {
+      event.stopImmediatePropagation()
+      const destination = location.href
+      const previous = new URL(destination)
+      previous.hash = draftHash
+      if (previous.href === destination) return
+      history.replaceState(history.state, '', previous.href)
+      if (deciding) return
+      deciding = true
+      try {
+        if (await api.leaveDraft()) location.replace(destination)
+      } finally {
+        deciding = false
+      }
+      return
+    }
+    if (numbered) api.open(Number(code.slice(1)) - 1)
+    else api.code(code)
   }
   launch()
   sync()
-  addEventListener('hashchange', launch)
+  addEventListener('hashchange', launch, true)
   return {
     getCode: () =>
       snap.studio

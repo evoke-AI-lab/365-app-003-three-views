@@ -87,7 +87,7 @@ function proofRow(q, t, proofs) {
 
 // This panel deliberately stays mounted while the lesson redraws its 3D
 // scene. Typing, keyboard focus and positions in the form survive each edit.
-export function responsePanel({ form, live, settle, action, next }) {
+export function responsePanel({ form, live, settle, action, next, changed }) {
   let q,
     t,
     current,
@@ -236,6 +236,7 @@ export function responsePanel({ form, live, settle, action, next }) {
       }
       result.status = 'hint'
     } else {
+      changed()
       current.checked = true
       current.proofs = result.proofs
       if (result.status === 'correct') {
@@ -249,6 +250,7 @@ export function responsePanel({ form, live, settle, action, next }) {
   }
 
   function edit(key, value) {
+    if (current.values[key] !== value) changed()
     current.values[key] = value
     if (feedback) showMessage(null)
   }
@@ -329,7 +331,10 @@ export function responsePanel({ form, live, settle, action, next }) {
         </div>${reason}`
       drawProofs()
       update()
-      showMessage(lastFeedback)
+      // Recheck the restored model so a changed board never inherits a
+      // successful verdict from a previous attempt.
+      const result = !previous && current.done && checkPractice(q, live(), current.values, current.proofs)
+      showMessage(result?.status === 'correct' ? result : lastFeedback)
     },
     update,
     reset() {

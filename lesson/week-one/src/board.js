@@ -321,6 +321,8 @@ export function classroom(extra) {
         return
       const key = e.key.toLowerCase()
       if (e.altKey || ((e.metaKey || e.ctrlKey) && !(key === 'z' && active && pen))) return
+      if (key === 'f' && id === 'blocks' && e.target.matches?.('#solid, .realBlocks') &&
+          e.target.closest('.frame[data-twist]')) return
       if (key === 'f' && can()) {
         e.preventDefault()
         e.stopImmediatePropagation()

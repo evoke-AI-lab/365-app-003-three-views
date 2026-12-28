@@ -25,8 +25,6 @@ import {
   views,
   total,
   same,
-  satisfied,
-  validStack,
   resizeStack,
   resizeTarget,
   levels,
@@ -38,6 +36,7 @@ import {
   grid,
   LIMIT,
 } from './solid.js'
+import { createProgress, readProgress, pack, isCustom, fromCode, cubeLesson, matchingAttempt } from './block-progress.js'
 import { model, spin } from './isometric.js'
 import { challengeCard } from './blocks-card.js'
 // icons: Layers3 Box Rotate3D Grid2X2 LibraryBig Lightbulb ArrowUpRight Trophy GalleryHorizontalEnd Dices Link2 Move3d
@@ -53,20 +52,19 @@ const instructions = [
   ['核對目標', '綠色代表吻合，黃色虛線格表示欠缺積木，斜紋格表示積木過多。轉動模型不會改變答案。'],
   [
     '逐題保存',
-    '只要不關閉或重新載入頁面，換題時進度會保留。分別用最少和最多的積木砌出答案，即可獲得獎盃。離開前請在右上角選單另存進度，以便繼續練習。',
+    '換題後可在「選題」繼續內置題和自訂挑戰。找出最少和最多的砌法即可獲獎盃。離開前請在「檔案」儲存進度，並確認已取得檔案。',
   ],
-  ['試第二種砌法', '三面吻合時，系統會記下砌法，最多保留最近 60 種。你可以並排比較，也可以用自己砌出的形狀出題。'],
+  ['試第二種砌法', '三面吻合時，系統會記下砌法，最多保留最近 60 種。你可以並排比較，也可以用自己砌出的形狀設計新挑戰。'],
 ]
 frame({
-  tools: btn('levels', '選題', 'LibraryBig', 'collapse') + btn('creator', '出題', 'Plus', 'primary collapse'),
+  tools: btn('levels', '選題', 'LibraryBig', 'collapse') + btn('creator', '自訂', 'Plus', 'primary collapse'),
   instructions: tips(instructions),
   more:
     btn('save', '儲存本次練習', 'FileDown') +
     btn('load', '繼續上次練習', 'FolderOpen') +
-    btn('code', '輸入題碼', 'Link2') +
     '<div class="rule"></div>' +
-    btn('student', '列印學生挑戰紙', 'Printer') +
-    btn('answer', '列印教師解答', 'Printer') +
+    btn('student', '列印練習紙', 'Printer') +
+    btn('answer', '列印參考解答', 'Printer') +
     btn('clear', '清空底板', 'Trash2', 'danger'),
   body: `<div class="frame">
  <div class="spread blockhead"><div><p class="eyebrow" id="category"></p><h2 id="task"></h2></div>
@@ -82,7 +80,7 @@ frame({
  <div id="projections"></div><div class="legend"><span>吻合</span><span>欠缺</span><span>多出</span></div>
  <div id="result" aria-live="polite"></div>
  <div id="solutions" class="line"></div></aside></div>
- <div class="spread blockfoot"><button type="button" data-do="code" id="share"></button><span>${ic('Layers3', 16)} 只能從底層疊起，每格最多 5 塊。</span></div></div>`,
+ <div class="spread blockfoot"><span>${ic('Layers3', 16)} 只能從底層疊起，每格最多 5 塊。</span></div></div>`,
 })
 let active,
   record,
@@ -92,18 +90,24 @@ let active,
   studio = false,
   matrix = false,
   history = [],
+  milestones = [],
   lastGame = null
 const view = { angle: 32, tilt: 33 },
   canvas3 = $('#solid')
 let hit, raf, twist = null, turnHistory = null, extendPuzzles = null, observeView = null
 const H = () => record.value,
   N = () => target.n
-function begin(l, h = l.initial, found = []) {
+function begin(l, h = l.initial, found = [], saved = {}) {
   active = l
   target = resizeTarget(l.target, Math.sqrt(h.length))
   answer = solve(target)
-  record = ledger(h)
+  record = ledger(h, 60, saved.edits)
   history = found.slice()
+  milestones = saved.milestones?.slice() || []
+  if (!saved.studio) for (const v of new Set([answer.min, answer.max])) {
+    const witness = history.find(h => total(h) === v)
+    if (witness && !milestones.some(h => total(h) === v)) milestones.push(witness)
+  }
   selection =
     l.index === 0
       ? 1
@@ -111,21 +115,13 @@ function begin(l, h = l.initial, found = []) {
           0,
           h.findIndex((x, i) => !x && target.top[i]),
         )
-  studio = false
-  matrix = false
+  selection = saved.cursor ?? selection
+  studio = !!saved.studio
+  matrix = !!saved.matrix
   lastGame = null
   view.angle = 32
   view.tilt = 33
   render()
-}
-function fromCode(t) {
-  return {
-    index: -1,
-    name: '自訂挑戰',
-    task: '按照三個目標視圖，用最少的積木砌出答案。',
-    target: t,
-    initial: t.top.map(() => 0),
-  }
 }
 const status = (el, v) => {
   const a = $('[data-do="' + el + '"]')
@@ -208,6 +204,7 @@ function fitBoard(n) {
   target = studio ? views(Array(n * n).fill(1)) : resizeTarget(active.target, n)
   answer = studio ? null : solve(target)
   history = history.map((h) => resizeStack(h, n))
+  milestones = milestones.map((h) => resizeStack(h, n))
 }
 function render() {
   const arr = H(),
@@ -218,14 +215,19 @@ function render() {
   const matches = sides.filter((k) => same(v[k], t[k])).length
   const ok = matches === 3 && !studio,
     count = total(arr)
-  if (ok && !history.some((q) => same(q, arr))) {
+  const inGallery = ok && history.some((q) => same(q, arr))
+  const seen = inGallery || (ok && milestones.some((q) => same(q, arr)))
+  if (ok && !inGallery) {
     history = [...history.slice(-59), arr.slice()]
   }
+  // Keep two verified witnesses independently of the rolling comparison gallery.
+  if (ok && (count === answer.min || count === answer.max) && !milestones.some(h => total(h) === count))
+    milestones.push(arr.slice())
   $('#category').textContent = studio
     ? '自由創作　/　' + n + ' × ' + n
     : (active.index >= 0 ? '挑戰 ' + String(active.index + 1).padStart(2, '0') + ' / 24　·　' : '') +
       active.name
-  $('#task').textContent = studio ? '用積木砌出一個立體，再請同學挑戰。' : active.task
+  $('#task').textContent = studio ? '砌出一個立體，再按三面圖重砌。' : active.task
   $('#count').textContent = count
   for (const key of ['prev', 'next']) $('[data-do=' + key + ']').hidden = studio
   disable('prev', active.index < 1)
@@ -244,27 +246,34 @@ function render() {
   $('#gesture').innerHTML =
     `<b>${col}${row}　${arr[selection]} 層</b> <span>${matrix ? '先選方格，再選高度' : '點選方格 · 拖動旋轉'}</span>`
   if (matrix) {
-    const hasFocus = document.activeElement?.dataset.do
-    $('#matrix').innerHTML = `<div class="matrix-grid" style="--n:${n}">${Array.from({ length: n }, (_, j) =>
-      arr
-        .slice(n * (n - 1 - j), n * (n - j))
-        .map((z, f) => {
-          const k = n * (n - j - 1) + f
-          return `<button aria-label="${String.fromCharCode(f + 65)}${n - j} 高 ${z}" data-do="choose" data-pos="${k}" class="${k === selection ? 'selected' : z ? 'stacked' : ''}">${z || '·'}</button>`
-        })
-        .join(''),
-    ).join(
-      '',
-    )}</div><small>正面</small><div class="line">${[0, 1, 2, 3, 4, 5].map((z) => btn('height', z, '', '', `data-z="${z}" aria-pressed="${z === arr[selection]}"`)).join('')}</div>`
-    if (hasFocus === 'choose') $('[data-pos="' + selection + '"]').focus({ preventScroll: true })
-    if (hasFocus === 'height') $('[data-z="' + arr[selection] + '"]').focus({ preventScroll: true })
+    // Preserve the focussed button and the viewport as the pupil changes heights.
+    const table = $('#matrix')
+    if (table.dataset.size !== String(n)) {
+      table.dataset.size = n
+      const cells = Array.from({ length: n * n }, (_, i) => {
+        const k = (n - 1 - Math.floor(i / n)) * n + (i % n)
+        return `<button data-do="choose" data-pos="${k}"></button>`
+      })
+      const keys = Array.from({ length: LIMIT + 1 }, (_, z) => btn('height', z, '', '', `data-z="${z}"`))
+      table.innerHTML = `<div class="matrix-grid" style="--n:${n}">${cells.join('')}</div><small></small><div class="line">${keys.join('')}</div>`
+    }
+    $('#matrix small').textContent = '正面'
+    for (const button of $$('#matrix [data-pos]')) {
+      const k = +button.dataset.pos, z = arr[k]
+      button.textContent = z || '·'
+      button.className = k === selection ? 'selected' : z ? 'stacked' : ''
+      button.setAttribute('aria-pressed', String(k === selection))
+      button.setAttribute('aria-label', `${String.fromCharCode(65 + k % n)}${Math.floor(k / n) + 1} 高 ${z}`)
+    }
+    for (const button of $$('#matrix [data-z]'))
+      button.setAttribute('aria-pressed', String(+button.dataset.z === arr[selection]))
   } else refresh()
-  $('#target-title').textContent = studio ? '同學看到的圖' : '三面目標'
+  $('#target-title').textContent = studio ? '三面預覽' : '三面目標'
   $('#projections').innerHTML = sides.map((k, i) => projection(v, t, k, i)).join('')
   $('#matches').textContent = studio ? '預覽' : matches + ' / 3 吻合'
   $('#matches').classList.toggle('caution', matches !== 3)
   const result = studio
-    ? '分享的題碼只包含三個目標視圖，不會透露砌法。'
+    ? '開始後會清空底板。原有砌法可在「比較砌法」查看。'
     : ok && active.objective === 'max'
       ? count === answer.max
         ? '三面都吻合！最多可用 ' + count + ' 塊積木，你做到了。'
@@ -274,6 +283,10 @@ function render() {
         ? answer.min === answer.max
           ? '積木數量正確，三面都吻合！'
           : '你用了最少的積木！'
+        : seen
+          ? '三面吻合。你已記錄過這種砌法。'
+        : history.length === 60
+          ? '三面吻合，這種砌法已加入比較清單。試用更少的積木。'
         : history.length > 1
           ? '又找到一種砌法！試用更少的積木。'
           : '三面都吻合！試試減少一塊積木。'
@@ -281,7 +294,7 @@ function render() {
   $('#result').textContent = result
   $('#solutions').innerHTML = studio
     ? btn('abandon', '返回') +
-      btn('publish', '完成出題', 'ArrowRight', 'primary fill', count === 0 ? 'disabled' : '')
+      btn('publish', '開始挑戰', 'ArrowRight', 'primary fill', count === 0 ? 'disabled' : '')
     : btn(
         'compare',
         (history.length === 1 ? '查看砌法及匯出' : '比較砌法') +
@@ -290,8 +303,6 @@ function render() {
         'fill',
         !history.length ? 'disabled' : '',
       ) + btn('hint', '提示', 'Lightbulb', '')
-  $('#share').innerHTML = studio ? ic('Pencil') + ' 出題中' : ic('Link2', 17) + ' 題碼　' + encode(t)
-  $('#share').disabled = studio
   if (view.labels && !studio) {
     const t = view.labels
     const describe = (pattern, k) =>
@@ -307,7 +318,6 @@ function render() {
       for (const button of $$('#matrix [data-pos]'))
         button.setAttribute('aria-label', describe(t.stack, +button.dataset.pos))
     }
-    $('#share').lastChild.textContent = ' ' + t.code + '　' + encode(target)
   }
 }
 function change(h) {
@@ -323,94 +333,56 @@ function step(redo) {
   if (record.step(redo)) render()
 }
 
-const progress = new Map()
-const dataFor = (l, grid, hist, cursor, studio = false, t = l.target) => ({
-  index: studio ? -1 : l.index,
-  code: encode(t),
-  grid,
-  history: hist,
-  studio,
-  cursor,
-})
+let book = createProgress()
+let study = null
 function snapshot() {
-  return dataFor(active, H(), history, selection, studio, studio && total(H()) ? views(H()) : target)
+  return pack(active, record, history, selection, studio && total(H()) ? views(H()) : target, matrix, milestones, studio)
+}
+function keepCurrent() {
+  if (studio) return
+  // A committed turn may still be animating when Next is pressed.
+  // Settle it on the outgoing cube before the new board replaces it.
+  study?.settle()
+  book.remember(active, snapshot())
+}
+function savedBoard(g) {
+  return pack(g.active, g.record, g.history, g.selection, g.target, g.matrix, g.milestones)
 }
 function save() {
-  const now = snapshot()
-  if (!studio && active.index >= 0) progress.set(active.index, now)
+  // The authoring board has no practice panel. Its return board owns that state.
+  const learning = lastGame?.learning || study?.save()
+  const now = snapshot(), g = lastGame
+  if (!studio) book.remember(active, now)
+  const open = studio ? g?.active : active
   saveWork({
     ...now,
-    progress: [...progress.values()],
-    previous: lastGame
-      ? dataFor(lastGame.active, lastGame.record.value, lastGame.history, lastGame.selection, false, lastGame.target)
-      : null,
+    ...book.files(open),
+    ...(learning ? { learning } : {}),
+    previous: g ? savedBoard(g) : null,
   })
 }
-function validateRow(x) {
-  const t = decode(x.code)
-  ensure(
-    t &&
-      validStack(x.grid, t.n) &&
-      Number.isInteger(x.cursor) &&
-      x.cursor >= 0 &&
-      x.cursor < x.grid.length &&
-      typeof x.studio === 'boolean',
-  )
-  ensure(
-    Array.isArray(x.history) &&
-      x.history.length <= 60 &&
-      x.history.every((h) => validStack(h, t.n) && satisfied(h, t)),
-  )
-  if (x.index !== undefined) {
-    ensure(Number.isInteger(x.index) && x.index >= -1 && x.index < levels.length)
-    if (x.index >= 0) {
-      const original = levels[x.index].target
-      ensure(!x.studio && t.n >= original.n && encode(resizeTarget(original, t.n)) === encode(t))
-    }
-  }
-  const l =
-    x.index === -1 || x.studio
-      ? fromCode(t)
-      : levels[x.index] || levels.find((l) => encode(l.target) === encode(t)) || fromCode(t)
-  return { l, t }
-}
 function read(x) {
-  const { l } = validateRow(x)
-  const rows = x.progress ?? []
-  ensure(Array.isArray(rows) && rows.length <= levels.length)
-  const cache = new Map()
-  for (const row of rows) {
-    const { l } = validateRow(row)
-    ensure(l.index >= 0 && !cache.has(l.index))
-    cache.set(l.index, row)
-  }
-  let previous = null
-  if (x.previous) {
-    const { l: old, t } = validateRow(x.previous)
-    ensure(x.studio && !x.previous.studio)
-    previous = {
-      active: old,
-      target: t,
-      answer: solve(t),
-      selection: x.previous.cursor,
-      history: x.previous.history,
-      matrix: false,
-      dirty: false,
-      record: ledger(x.previous.grid),
+  const { book: next, current: { l, row }, previous } = readProgress(x, ensure)
+  const restore = study?.prepare(x.learning, previous?.l || l, previous?.row || row)
+  let back = null
+  if (previous) {
+    const { l: old, t, row: saved } = previous
+    back = {
+      active: old, target: t, answer: solve(t), selection: saved.cursor,
+      history: saved.history, milestones: saved.milestones, matrix: saved.matrix,
+      dirty: false, record: ledger(saved.grid, 60, saved.edits),
     }
   }
-  progress.clear()
-  for (const [i, r] of cache) progress.set(i, r)
-  begin(l, x.grid, x.history)
-  studio = x.studio
-  lastGame = previous
-  selection = x.cursor
-  render()
+  book = next
+  begin(l, row.grid, row.history, row)
+  lastGame = back
+  if (back) back.learning = restore?.(true)
+  else restore?.()
 }
 function badge(l) {
-  const current = active.index === l.index && !studio ? snapshot() : progress.get(l.index)
+  const current = active.index === l.index && !studio ? snapshot() : book.get(l)
   if (!current) return ''
-  const answers = current.history
+  const answers = [...current.history, ...(current.milestones ?? [])]
   if (answers.length) {
     const goal = solve(l.target)
     const has = (v) => answers.some((a) => total(a) === v)
@@ -425,10 +397,37 @@ function badge(l) {
   }
   return ''
 }
+function recentAttempts() {
+  const items = book.attempts().filter(([level]) => level !== active || studio)
+  if (!studio && isCustom(active)) items.unshift([active, snapshot()])
+  return items
+}
+function resumeButton([level, row], i) {
+  const n = Math.sqrt(row.grid.length)
+  const heights = Array.from({ length: n }, (_, j) =>
+    row.grid.slice((n - 1 - j) * n, (n - j) * n))
+  const plan = heights.flat().map(z => `<i data-height="${z}">${z || '·'}</i>`).join('')
+  const here = level === active && !studio
+  const blocks = total(row.grid)
+  const progress = row.history.some(h => same(h, row.grid)) ? '3/3 吻合' : blocks ? '未完成' : '空白底板'
+  const count = blocks + ' 塊 · ' + progress + (here ? ' · 目前' : '')
+  const description = heights.map(line => line.join('、')).join('。')
+  return `<button type="button" data-resume="${i}" aria-current="${here}" aria-describedby="saved-plan-${i}">
+    <span class="savedPlan" aria-hidden="true" style="--n:${n}">${plan}</span>
+    <span><b>自訂 ${n} × ${n}</b> ${count}</span>
+    <span id="saved-plan-${i}" hidden>高度表，由後至前，${description}</span></button>`
+}
 function puzzleList() {
+  const attempts = recentAttempts()
+  const resume = attempts.length
+    ? `<section class="myBoards"><h3>繼續自訂挑戰</h3><div class="savedBoards">${attempts.map(resumeButton).join('')}</div></section>`
+    : ''
+  const { largeCube } = book
+  const cube = largeCube && (!active.cubeSize || studio)
+    ? `<button class="wide" type="button" data-cube-resume>繼續 3×3×3 扭計骰 · ${total(largeCube.row.grid)} 塊</button>` : ''
   const d = dialog(
     '選擇挑戰',
-    ['2 × 2　最初六題', '3 × 3　看清前後', '4 × 4　上下限', '5 × 5　進階']
+    resume + cube + ['2 × 2　最初六題', '3 × 3　看清前後', '4 × 4　上下限', '5 × 5　進階']
       .map(
         (s, i) =>
           `<h3>${s}</h3><div class="puzzles">${levels
@@ -440,37 +439,57 @@ function puzzleList() {
             .join('')}</div>`,
       )
       .join(''),
-    { cls: 'large', foot: btn('code', '輸入題碼', 'Link2') + btn('close', '完成') },
+    { cls: 'large', foot: btn('close', '完成') },
   )
   extendPuzzles?.(d)
   d.onclick = async (e) => {
+    const saved = e.target.closest('[data-resume]')
+    if (saved || e.target.closest('[data-cube-resume]')) {
+      d.close()
+      await jump(saved ? attempts[+saved.dataset.resume][0] : largeCube.l)
+      return
+    }
     const b = e.target.closest('[data-select]')
     if (b) {
       d.close()
       await jump(levels[Number(b.dataset.select)])
     }
-    if (e.target.closest('[data-do=code]')) d.close()
   }
 }
+function confirmExit() {
+  const en = ($('dd365-bar')?.lang || document.documentElement.lang).startsWith('en')
+  const title = en ? 'Leave the draft?' : '離開自訂模式？'
+  const message = en
+    ? 'Leaving discards this draft. Your work on the original challenge will be kept.'
+    : '離開後會捨棄這份自訂草稿，原來的挑戰進度會保留。'
+  return new Promise((resolve) => {
+    const d = dialog(title, '<p>' + message + '</p>', {
+      cls: 'narrow',
+      foot: btn('close', en ? 'Keep editing' : '繼續編輯') +
+        btn('yes', en ? 'Discard draft' : '捨棄草稿', '', 'warn'),
+      closed: (value) => resolve(value === 'yes'),
+    })
+    d.lang = en ? 'en' : 'zh-HK'
+    if (en) {
+      const close = $('header [data-do=close]', d)
+      close.title = 'Close'
+      close.setAttribute('aria-label', 'Close')
+    }
+    $('[data-do=yes]', d).onclick = () => d.close('yes')
+  })
+}
 async function jump(l) {
-  if (!l) return
-  if (
-    studio &&
-    !(await confirmAction('離開出題模式？', '目前的出題草稿將會遺失。原來的挑戰進度會保留。', '繼續'))
-  )
-    return
-  if (!studio && active.index >= 0) progress.set(active.index, snapshot())
-  const saved = l.index >= 0 ? progress.get(l.index) : null
-  if (saved) {
-    begin(l, saved.grid, saved.history)
-    selection = saved.cursor
-    render()
-  } else begin(l)
+  if (!l || (studio && !(await confirmExit()))) return
+  keepCurrent()
+  const saved = book.get(l)
+  if (saved) begin(l, saved.grid, saved.history, saved)
+  else begin(l)
+  if (isCustom(l) && !saved) touch()
 }
 async function creator() {
   if (studio && !(await confirmAction('重新選擇底板？', '重新選擇尺寸會重設目前的底板。', '繼續'))) return
   const d = dialog(
-    '為同學出題',
+    '自訂三面挑戰',
     `<p>選擇底板大小，或從目前的砌法開始。</p><div class="wrap" style="margin-top:16px">${[2, 3, 4, 5].map((n) => `<button data-grid="${n}">${n} × ${n}</button>`).join('')}<button class="wide primary" data-grid="0">使用目前的砌法</button></div>`,
     { cls: 'narrow' },
   )
@@ -485,12 +504,14 @@ async function creator() {
 }
 function startDraft(h, cursor) {
   if (!studio) {
-    if (active.index >= 0) progress.set(active.index, snapshot())
-    lastGame = { active, record, target, answer, selection, history, matrix, dirty: isEdited() }
+    const learning = study?.save()
+    keepCurrent()
+    lastGame = { active, record, target, answer, selection, history, matrix, milestones, learning, dirty: isEdited() }
   }
   target = views(h.map(() => 1))
   record = ledger(h)
   history = []
+  milestones = []
   studio = true
   selection = cursor
   render()
@@ -511,11 +532,13 @@ function resizeGround(n, free = false) {
 function abandon() {
   if (lastGame) {
     const g = lastGame
-    ;({ active, record, answer, target, selection, history, matrix } = g)
+    const resume = g.learning && study?.prepare(g.learning, g.active, savedBoard(g))
+    ;({ active, record, answer, target, selection, history, matrix, milestones } = g)
     lastGame = null
     studio = false
-    touch(g.dirty)
+    touch(g.dirty && isEdited())
     render()
+    resume?.()
   } else {
     begin(levels[0])
     touch(false)
@@ -525,38 +548,9 @@ function publish() {
   if (!total(H())) return
   const h = H().slice(),
     t = views(h)
-  begin(fromCode(t), h)
+  // Start on a blank base. Keep the original build for comparison and saving.
+  begin(fromCode(t), undefined, [h])
   touch()
-  codeBox(true)
-}
-function codeBox(out = false) {
-  const code = encode(studio && total(H()) ? views(H()) : target)
-  const d = dialog(
-    out ? '題碼已經準備好' : '分享或輸入題碼',
-    `<div class="stack"><p>同學開啟「三面砌圖」並輸入題碼，即可從空白底板開始。題碼只包含目標，不會傳送工作檔。</p><div class="line"><input class="fill" aria-label="題碼" id="puzzle-code" maxlength="32" value="${code}">${btn('clip', '複製題碼', 'Copy', 'sq')}</div><p id="feedback" role="status"></p></div>`,
-    { foot: btn('close', '返回') + btn('solve', '由空白開始', 'Play', 'primary') },
-  )
-  const c = $('#puzzle-code', d),
-    p = $('#feedback', d)
-  c.addEventListener('input', () => { p.textContent = '' })
-  $('[data-do=clip]', d).onclick = async () => {
-    c.select()
-    try {
-      await navigator.clipboard.writeText(c.value)
-      p.textContent = '已複製題碼。'
-    } catch {
-      p.textContent = '已選取，請手動複製。'
-    }
-  }
-  $('[data-do=solve]', d).onclick = async () => {
-    const t = decode(c.value)
-    if (!t) {
-      p.textContent = '題碼無效，或者三面互相矛盾。'
-      return
-    }
-    d.close()
-    await jump(fromCode(t))
-  }
 }
 import { isDirty as isEdited } from './ui.js'
 function thumb(h, size = 430) {
@@ -648,7 +642,7 @@ function printPuzzle(teacher) {
   const p = teacher
     ? `<div class="comparison ${unique ? 'single' : ''}">${(unique ? ['min'] : ['min', 'max']).map((k, i) => `<div><h3>${unique ? '唯一砌法' : i ? '最多' : '最少'} ${answer[k]} 塊</h3><img alt="積木砌法" src="${thumb(answer[k + 'Stack'], 680)}">${numberGrid(answer[k + 'Stack'])}</div>`).join('')}</div><h3 class="why">${unique ? '為甚麼沒有第二種砌法？' : '為甚麼這兩個答案都成立？'}</h3><p>${!studio && active.index === 0 ? '上面四格全部有積木，所以底層最少要四塊。正面兩列都高兩層，最少要多兩塊。把兩塊積木放在對角位置，右面兩排便同時達到所需高度。四條柱最多各有兩塊，所以最多八塊。' : '從高度表下方向正面看。逐列找出最高的一格，再從右面逐排檢查。每個非空格至少有一塊積木，高度不能超過正面圖和右面圖所示上限中較低的一個。'}</p><p class="paperNote">共有 ${BigInt(answer.count).toLocaleString('en')} 種合法砌法。${!studio && active.index === 0 ? '再問學生，七塊積木可以怎樣砌？' : '表內「·」表示空格。不同位置分開計。'}</p>`
     : `<div class="comparison">${[1, 2].map((i) => `<div><h3>記錄 ${i}　共 ______ 塊</h3>${numberGrid(Array(N() ** 2).fill('　'))}</div>`).join('')}</div><h3 class="why">最少和最多各要用多少塊積木？如果只有一種砌法，請解釋原因。</h3><div class="writeLines"></div><div class="writeLines"></div><div class="writeLines"></div>`
-  printHTML(`<section class="blockprint">${worksheetHead('數學　/　學生練習', teacher)}<div class="lessonTitle"><h2>${studio ? '自訂挑戰' : active.name}</h2>${teacher ? '' : worksheetName}</div><small>題碼　${encode(target)}</small>
+  printHTML(`<section class="blockprint">${worksheetHead('數學　/　個人練習', teacher)}<div class="lessonTitle"><h2>${studio ? '自訂挑戰' : active.name}</h2>${teacher ? '' : worksheetName}</div>
  <p>在 ${N()} × ${N()} 的底板上疊積木，不可懸空，每格最多五層。按三面圖砌出立體，在表內寫下每格的高度。上面圖及高度表的下方代表正面。</p><div class="papergoal">${sides.map((s, i) => projection(target, target, s, i)).join('')}</div>${p}</section>`)
 }
 onActions({
@@ -658,8 +652,6 @@ onActions({
   creator,
   abandon,
   publish,
-  share: () => codeBox(),
-  code: () => codeBox(),
   space: () => {
     matrix = false
     render()
@@ -717,8 +709,10 @@ begin(levels[0])
 export function stackingTable() {
   // The larger cube is an extension of B01. Keep its stack separate from
   // numbered challenges, including any challenge with the same three views.
-  let baseCube
   return {
+    study(controller) { study = controller },
+    changed: touch,
+    check: ensure,
     read: () => ({
       labels: view.labels,
       h: H().slice(), target: studio ? views(H()) : target, history: history.slice(),
@@ -733,24 +727,36 @@ export function stackingTable() {
       render()
     },
     open: i => jump(levels[i]),
+    async leaveDraft() {
+      if (!studio || !(await confirmExit())) return false
+      abandon()
+      return true
+    },
     resizeGround,
     onPuzzles(handler) {
       extendPuzzles = handler
     },
-    code: code => { const target = decode(code); if (target) return jump(fromCode(target)) },
+    code(code) {
+      const target = decode(code)
+      if (!target) return
+      // Following a question link, including browser Back, should resume it.
+      // The explicit blank-board button still starts an independent attempt.
+      const prior = matchingAttempt(recentAttempts(), encode(target))
+      return jump(prior ? prior[0] : fromCode(target))
+    },
     switchCube(n, name, task) {
       if (studio || matrix || N() !== active.target.n || !H().every(v => v === N())) return
       if (n === 3 && active.index === 0) {
-        progress.set(0, snapshot())
-        baseCube = { active, record, answer, target, selection, history }
-        const h = Array(9).fill(3)
-        begin({ ...fromCode(views(h)), name, task, cubeSize: 3, initial: h }, h)
-      } else if (n === 2 && active.cubeSize === 3 && baseCube) {
-        ;({ active, record, answer, target, selection, history } = baseCube)
-        baseCube = null
-        view.angle = 32
-        view.tilt = 33
-        render()
+        keepCurrent()
+        const prior = book.largeCube?.row
+        if (prior)
+          begin(cubeLesson(name, task), prior.grid, prior.history, { ...prior, matrix: false })
+        else begin(cubeLesson(name, task))
+      } else if (n === 2 && active.cubeSize === 3) {
+        keepCurrent()
+        const back = book.get(levels[0])
+        if (back) begin(levels[0], back.grid, back.history, { ...back, matrix: false })
+        else begin(levels[0])
       }
     },
     draw(pose = null) {

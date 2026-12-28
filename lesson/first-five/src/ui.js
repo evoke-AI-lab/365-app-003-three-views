@@ -125,7 +125,7 @@ export function say(message, duration = 3200) {
   timer = setTimeout(() => t.classList.remove('show'), duration)
 }
 export function fault(e) {
-  console.error(e)
+  if (!e?.userMsg) console.error(e)
   const d = $('dialog[open]:last-of-type .sheet')
   const text = e?.userMsg || '未能完成，請檢查檔案或瀏覽器支援。'
   if (d) {
@@ -294,11 +294,15 @@ export function printHTML(content) {
   )
   window.print()
 }
-export function ledger(initial, limit = 60) {
+export function ledger(initial, limit = 60, edits) {
   let now = structuredClone(initial),
-    past = [],
-    future = []
+    past = edits?.past.slice() || [],
+    future = edits?.future.slice() || []
   return {
+    // Entries are immutable snapshots. Copy the lists so a later undo cannot change a saved board.
+    get edits() {
+      return { past: past.slice(), future: future.slice() }
+    },
     get value() {
       return now
     },

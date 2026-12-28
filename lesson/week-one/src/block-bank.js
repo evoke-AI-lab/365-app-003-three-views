@@ -2,6 +2,7 @@ import { $, $$, esc, icon, on } from './dom.js'
 import { primaryQuestions } from './block-questions.js'
 import { responsePanel, fill } from './block-response.js'
 import { backVisible } from './block-practice.js'
+import { emptyAttempt, readPractice } from './study-progress.js'
 
 const language = () =>
   ($('dd365-bar')?.lang || document.documentElement.lang).startsWith('en') ? 'en' : 'zh-HK'
@@ -58,24 +59,17 @@ function sourceList(t) {
       ${s.extra ? link(s.extra.url, s.extra.name) : ''}
       </details>
       <div class="pqRelated">${related(s.id)}</div>
-      ${s.code ? `<button type="button" data-w="pqModel" data-v="${esc(s.code)}">${esc(t.model)} · ${esc(s.code)}</button>` : ''}
+      ${s.code ? `<button type="button" data-w="pqModel" data-v="${esc(s.code)}">${esc(t.model)}</button>` : ''}
     </article>`,
       )
       .join('')}
     <article class="pqSource">${link(t.urls.edb, t.course)}<p>${esc(t.note)}</p></article>`
 }
 
-// Attempts stay in this page only. The lesson keeps its existing challenge
-// ledger, history, file format and all three fixed camera directions.
 export function questionBank(api, starter, camera) {
   const frame = $('.frame')
-  const sessions = primaryQuestions.en.questions.map((q) => ({
-    values: q.kind === 'steps' ? { front: '0000', right: '0000', top: '0000' } : {},
-    proofs: [],
-    checked: false,
-    misses: 0,
-    done: false,
-  }))
+  const questions = primaryQuestions.en.questions
+  let sessions = questions.map(emptyAttempt)
   const heading = document.createElement('h2')
   heading.hidden = true
   heading.className = 'primaryHeading'
@@ -186,6 +180,7 @@ export function questionBank(api, starter, camera) {
     form,
     live,
     settle: starter.settle,
+    changed: api.changed,
     action,
     next: (last) => (last ? openList() : start(selected + 1)),
   })
@@ -196,6 +191,7 @@ export function questionBank(api, starter, camera) {
     if (selected === null || preparing) return
     if (selected === 0 && !seenBack && !starter.moves && backVisible(angle, tilt)) {
       seenBack = true
+      api.changed()
       panel.update()
     }
     if (selected !== 3) return
@@ -228,7 +224,7 @@ export function questionBank(api, starter, camera) {
   function clear() {
     selected = null
     labelLibrary()
-    seenBack = false
+    needsStart = false
     delete frame.dataset.primary
     ruler.hidden = true
     panel.hide()
@@ -344,6 +340,25 @@ export function questionBank(api, starter, camera) {
   })
   return {
     observe,
+    snapshot() {
+      return { attempts: sessions, selected, seenBack, needsStart }
+    },
+    prepareRestore(data, size, index) {
+      const next = data ? readPractice(data, questions, api.check) : null
+      if (next?.selected != null) {
+        const q = questions[next.selected]
+        api.check(q.size ? !!size && (q.size === size || next.needsStart) : q.level - 1 === index)
+      }
+      return (suspended = false) => {
+        if (selected !== null) clear()
+        sessions = next?.attempts || questions.map(emptyAttempt)
+        selected = suspended ? null : next?.selected ?? null
+        needsStart = !suspended && !!next?.needsStart
+        seenBack = !!next?.seenBack
+        if (selected !== null) pin()
+        else labelLibrary()
+      }
+    },
     update(s) {
       labelLibrary()
       if (selected === null || preparing) return
@@ -364,7 +379,7 @@ export function questionBank(api, starter, camera) {
     restart() {
       if (selected === null) return
       const q = primaryQuestions[language()].questions[selected]
-      seenBack = false
+      if (selected === 0) seenBack = false
       panel.reset()
       if (!q.size || (q.kind === 'diagonals' && !needsStart)) return
       if (api.read().matrix) $('[data-do=space]').click()

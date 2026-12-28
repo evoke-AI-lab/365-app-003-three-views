@@ -1,9 +1,8 @@
 import { canvas, asBlob, download } from './ui.js'
-import { grid, words, sides, total, encode, same, satisfied } from './solid.js'
+import { grid, words, sides, total, same, satisfied } from './solid.js'
 import { model } from './isometric.js'
 
-// A pair of real attempts can travel as an image. The accompanying puzzle
-// code reproduces the constraints only. No student identifiers or URL needed.
+// Save a picture of the local builds and the three target views.
 export async function challengeCard(stacks, t) {
   const couple = stacks.slice(0, 2).sort((a, b) => total(b) - total(a))
   if (!couple.length || !couple.every((h) => satisfied(h, t))) return
@@ -98,6 +97,5 @@ export async function challengeCard(stacks, t) {
     'left',
   )
   type('上面圖下方是正面　·　每格最多五層，積木不可懸空', 86, 1716, 32, 550, jade, 'left', 850)
-  type('題碼　' + encode(t), 1350, 1716, 34, 700, navy, 'right', 463)
-  download('三面砌圖-' + encode(t) + '-挑戰.png', await asBlob(c))
+  download('三面砌圖-' + t.n + 'x' + t.n + '-挑戰.png', await asBlob(c))
 }
