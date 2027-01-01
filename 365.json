@@ -5,12 +5,12 @@
     "en": "Three Views"
   },
   "tagline": {
-    "zh-HK": "移除兩塊積木，三面仍然相同嗎？",
-    "en": "Can you remove two blocks without changing any of the three views?"
+    "zh-HK": "三面都看到四個方格，一定有八塊積木嗎？試移走兩塊，找出仍能配對三幅投影的砌法。",
+    "en": "Do three square views mean eight cubes? Take two away and see if the front, right and top views can all stay the same."
   },
   "description": {
-    "zh-HK": "由正面、側面和上方觀察積木，建立不同立體，逐一核對投影，向同學解釋第二種砌法。",
-    "en": "Build, rotate and test different solids against three projections. Find a second solution and explain why it works."
+    "zh-HK": "從正面、右面和上面看，每幅圖都是四個方格。你能確定裏面有多少塊積木嗎？\n\n先把貼有星星的一行向右扭，再按「只看投影」。在高度表選左前方，移走一塊。三幅圖都沒有變。第二塊應該從哪裏拿走？\n\n試試左後方，再換成右後方。點選投影中欠缺的一格，找出哪兩疊都不夠高。用「比較砌法」並排看六塊和八塊的模型，再向同伴解釋為甚麼五塊不夠。",
+    "en": "The front, right and top views each show a full two-by-two square. Can you tell how many cubes are hidden inside?\n\nTwist the row with the star to the right, then choose Projections. In Heights, take one cube off the front left stack. All three views still match. Where would you take the second cube from?\n\nTry the back left, then the back right. Select a missing square in the projection to find the two stacks that fall short. Compare the six-cube and eight-cube models side by side. Can you convince a partner that five cubes cannot work?"
   },
   "audiences": [
     "teacher",
@@ -26,9 +26,19 @@
   "usesAi": false,
   "licence": "MIT",
   "repoUrl": "https://github.com/evoke-AI-lab/365-app-003-three-views",
-  "author": "DD365",
+  "author": "Open Starling 365",
   "screenshots": [
-    "https://raw.githubusercontent.com/evoke-AI-lab/365-app-003-three-views/main/catalogue/preview.webp"
+    "https://raw.githubusercontent.com/evoke-AI-lab/365-app-003-three-views/main/catalogue/cover.webp",
+    "https://raw.githubusercontent.com/evoke-AI-lab/365-app-003-three-views/main/catalogue/star.webp",
+    "https://raw.githubusercontent.com/evoke-AI-lab/365-app-003-three-views/main/catalogue/numbers.webp",
+    "https://raw.githubusercontent.com/evoke-AI-lab/365-app-003-three-views/main/catalogue/wrong.webp",
+    "https://raw.githubusercontent.com/evoke-AI-lab/365-app-003-three-views/main/catalogue/ray.webp",
+    "https://raw.githubusercontent.com/evoke-AI-lab/365-app-003-three-views/main/catalogue/six3d.webp",
+    "https://raw.githubusercontent.com/evoke-AI-lab/365-app-003-three-views/main/catalogue/english.webp"
   ],
-  "icon": "https://raw.githubusercontent.com/evoke-AI-lab/365-app-003-three-views/main/catalogue/icon.png"
+  "icon": "https://raw.githubusercontent.com/evoke-AI-lab/365-app-003-three-views/main/catalogue/icon.png",
+  "languages": [
+    "zh",
+    "en"
+  ]
 }
