@@ -1,3 +1,4 @@
+import { bindActivityLabels } from './activity-labels.mjs'
 import { createTour } from './tour.mjs'
 import { text, mins, clockValue, prepTime, lessonAt } from './model.mjs'
 import { historyKey, nativeFor } from './native.mjs'
@@ -7,7 +8,7 @@ import { sheetPDF } from './sheet-pdf.mjs'
 import { boardSession } from './board.mjs'
 import { glyph } from './glyphs.mjs'
 import { graphicsURL, modeFor } from './graphics.mjs'
-import { dd365Texts, dd365Lessons } from '../../lib/i18n.ts'
+import { dd365Texts, dd365Lessons, activityText } from '../../lib/i18n.ts'
 import { skin, light, night, icon } from './skin.mjs'
 
 const stepKey = ['ask', 'doIt', 'explain']
@@ -82,7 +83,7 @@ export function mount(view, spec) {
     `<button type="button" class="row ${cl}" data-kit="${k}"><i>${glyph(sym, 21)}</i><strong>${esc(title)}${sub ? ' <small>' + esc(sub) + '</small>' : ''}</strong>${glyph('go', 16)}</button>`
   const caption = (x) => esc(x[lang])
   const img = (cls = '') => `<img src="${icon}" alt="" class="icon ${cls}">`
-  const mark = (dark = false) => `<img src="${dark ? night : light}" class="logo" alt="DD365">`
+  const mark = (dark = false) => `<img src="${dark ? night : light}" class="logo" alt="Open Starling 365">`
   const dots = (x, i) => `<span class="tag ${i ? 'alt' : ''}">${x}</span>`
   const pageURL = () =>
     review || location.protocol === 'file:'
@@ -247,6 +248,7 @@ export function mount(view, spec) {
       undoEnabled = native.can(cfg.undo),
       redo = native.can(cfg.redo)
     for (const item of nav) {
+      item.label = activityText(lang, item.label)
       if (a.id === '026' && item.route === 'd:home') item.label = t.chapters
       if (a.id === '012' && document.body.dataset.view === 'live' && item.route.includes('nav:editor'))
         item.active = false
@@ -546,7 +548,7 @@ export function mount(view, spec) {
       'printPane', 'printBack'
     )
     const preview = printPreview($(box, 'dd365-paper'), html, () => tell(t.noPrint))
-    printing = { ...preview, html, name: 'DD365-' + a.day + '-teacher-' + duration + 'min' }
+    printing = { ...preview, html, name: 'Open-Starling-365-' + a.day + '-teacher-' + duration + 'min' }
   }
   async function savePDF(b) {
     const shot = printing
@@ -644,7 +646,7 @@ export function mount(view, spec) {
     })
     if (separate) {
       const doc = other.document
-      doc.title = 'DD365 · ' + a.title[lang]
+      doc.title = 'Open Starling 365 · ' + a.title[lang]
       doc.documentElement.lang = lang
       doc.body.style.cssText = 'background:#0e2443;margin:0'
       const el = doc.createElement('dd365-board')
@@ -671,6 +673,8 @@ export function mount(view, spec) {
     } else cast.attach($(box, '.receiver'))
     box.focus({ preventScroll: true })
   }
+  host.lang = lang
+  const refreshActivityLabels = bindActivityLabels(document.body, host)
   function switchLanguage() {
     const op = native.current().lang
     if (cast) cast.stop()
@@ -679,6 +683,7 @@ export function mount(view, spec) {
     overlay.lang = lang
     t = dd365Texts[lang]
     if (op && stage.lang !== lang && native.has(op)) native.fire(op)
+    refreshActivityLabels()
     paintReceipt()
     sync()
     if (!op && !stage.querySelector('[data-dd365-follow-language]')) tell(t.frameOnly)

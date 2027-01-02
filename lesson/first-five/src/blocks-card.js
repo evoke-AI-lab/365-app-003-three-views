@@ -50,8 +50,8 @@ export async function challengeCard(stacks, t) {
   ])
     tile(x, y, 29, 29, 6, ['#00796d', '#18b8a5', '#10a790', '#00796d'][i])
   g.restore()
-  type('DD365', 181, 93, 50, 850, navy, 'left')
-  type('三面砌圖', 406, 94, 40, 680, jade, 'left')
+  type('Open Starling 365', 181, 93, 37, 850, navy, 'left')
+  type('三面砌圖', 552, 94, 40, 680, jade, 'left')
   type(t.n + ' × ' + t.n + '　立體挑戰', 1352, 94, 38, 620, navy, 'right')
   const diff = pair ? total(couple[0]) - total(couple[1]) : 0
   const label = pair ? (diff ? '少了 ' + diff + ' 塊積木，' : '兩個砌法，') : '只看三面，'
