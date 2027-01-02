@@ -1,3 +1,4 @@
+import { keeps, keptChanged } from '../../kept.mjs'
 import {
   frame,
   $,
@@ -348,22 +349,28 @@ function keepCurrent() {
 function savedBoard(g) {
   return pack(g.active, g.record, g.history, g.selection, g.target, g.matrix, g.milestones)
 }
-function save() {
+function progress() {
   // The authoring board has no practice panel. Its return board owns that state.
   const learning = lastGame?.learning || study?.save()
   const now = snapshot(), g = lastGame
   if (!studio) book.remember(active, now)
   const open = studio ? g?.active : active
-  saveWork({
+  return {
     ...now,
     ...book.files(open),
     ...(learning ? { learning } : {}),
     previous: g ? savedBoard(g) : null,
-  })
+  }
 }
-function read(x) {
+function save() {
+  saveWork(progress())
+}
+function prepareProgress(x) {
   const { book: next, current: { l, row }, previous } = readProgress(x, ensure)
   const restore = study?.prepare(x.learning, previous?.l || l, previous?.row || row)
+  return { next, l, row, previous, restore }
+}
+function putProgress({ next, l, row, previous, restore }) {
   let back = null
   if (previous) {
     const { l: old, t, row: saved } = previous
@@ -379,6 +386,17 @@ function read(x) {
   if (back) back.learning = restore?.(true)
   else restore?.()
 }
+function read(x) {
+  putProgress(prepareProgress(x))
+}
+keeps('cubes', {
+  data: progress,
+  read: prepareProgress,
+  put(value) {
+    putProgress(value)
+    touch()
+  },
+})
 function badge(l) {
   const current = active.index === l.index && !studio ? snapshot() : book.get(l)
   if (!current) return ''
@@ -485,6 +503,7 @@ async function jump(l) {
   if (saved) begin(l, saved.grid, saved.history, saved)
   else begin(l)
   if (isCustom(l) && !saved) touch()
+  else keptChanged()
 }
 async function creator() {
   if (studio && !(await confirmAction('重新選擇底板？', '重新選擇尺寸會重設目前的底板。', '繼續'))) return
