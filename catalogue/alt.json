@@ -1,0 +1,30 @@
+{
+  "cover.webp": {
+    "zh-HK": "星星貼在橙色正面的左上角，右面是藍色，上面是黃色。",
+    "en": "A star marks the top left of the orange front face. The right face is blue and the top is yellow."
+  },
+  "star.webp": {
+    "zh-HK": "在第一關預測扭動後星星會在哪一面。",
+    "en": "Predict the new face of the star in the opening challenge."
+  },
+  "numbers.webp": {
+    "zh-HK": "高度表顯示四疊積木，每疊兩塊。",
+    "en": "Four stacks start at height two."
+  },
+  "wrong.webp": {
+    "zh-HK": "左前及左後各移走一塊，只有兩幅投影吻合。",
+    "en": "Removing one cube from each left stack leaves two matching views."
+  },
+  "ray.webp": {
+    "zh-HK": "追蹤正面左上角欠缺的一格，找出偏低的兩疊。",
+    "en": "Tracing the missing upper-left square identifies the short stacks."
+  },
+  "six3d.webp": {
+    "zh-HK": "六塊積木砌出對角兩疊較高的模型，三面都吻合。",
+    "en": "Six cubes with two diagonally opposite tall stacks match all three views."
+  },
+  "english.webp": {
+    "zh-HK": "英文版並排比較六塊與八塊積木和三幅投影。",
+    "en": "The English comparison shows six and eight cubes with identical projections."
+  }
+}

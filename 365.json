@@ -5,12 +5,12 @@
     "en": "Three Views"
   },
   "tagline": {
-    "zh-HK": "移除兩塊積木，三面仍然相同嗎？",
-    "en": "Can you remove two blocks without changing any of the three views?"
+    "zh-HK": "三面都看到四個方格，一定有八塊積木嗎？試移走兩塊，找出仍能配對三幅投影的砌法。",
+    "en": "Do three square views mean eight cubes? Take two away and see if the front, right and top views can all stay the same."
   },
   "description": {
-    "zh-HK": "由正面、側面和上方觀察積木，建立不同立體，逐一核對投影，向同學解釋第二種砌法。",
-    "en": "Build, rotate and test different solids against three projections. Find a second solution and explain why it works."
+    "zh-HK": "從正面、右面和上面看，每幅圖都是四個方格。你能確定裏面有多少塊積木嗎？\n\n先把貼有星星的一行向右扭，再按「只看投影」。在高度表選左前方，移走一塊。三幅圖都沒有變。第二塊應該從哪裏拿走？\n\n試試左後方，再換成右後方。點選投影中欠缺的一格，找出哪兩疊都不夠高。用「比較砌法」並排看六塊和八塊的模型，再向同伴解釋為甚麼五塊不夠。",
+    "en": "The front, right and top views each show a full two-by-two square. Can you tell how many cubes are hidden inside?\n\nTwist the row with the star to the right, then choose Projections. In Heights, take one cube off the front left stack. All three views still match. Where would you take the second cube from?\n\nTry the back left, then the back right. Select a missing square in the projection to find the two stacks that fall short. Compare the six-cube and eight-cube models side by side. Can you convince a partner that five cubes cannot work?"
   },
   "audiences": [
     "teacher",
@@ -26,9 +26,121 @@
   "usesAi": false,
   "licence": "MIT",
   "repoUrl": "https://github.com/evoke-AI-lab/365-app-003-three-views",
-  "author": "DD365",
+  "author": "Open Starling 365",
   "screenshots": [
-    "https://raw.githubusercontent.com/evoke-AI-lab/365-app-003-three-views/main/catalogue/preview.webp"
+    "https://raw.githubusercontent.com/evoke-AI-lab/365-app-003-three-views/main/catalogue/cover.webp",
+    "https://raw.githubusercontent.com/evoke-AI-lab/365-app-003-three-views/main/catalogue/star.webp",
+    "https://raw.githubusercontent.com/evoke-AI-lab/365-app-003-three-views/main/catalogue/numbers.webp",
+    "https://raw.githubusercontent.com/evoke-AI-lab/365-app-003-three-views/main/catalogue/wrong.webp",
+    "https://raw.githubusercontent.com/evoke-AI-lab/365-app-003-three-views/main/catalogue/ray.webp",
+    "https://raw.githubusercontent.com/evoke-AI-lab/365-app-003-three-views/main/catalogue/six3d.webp",
+    "https://raw.githubusercontent.com/evoke-AI-lab/365-app-003-three-views/main/catalogue/english.webp"
   ],
-  "icon": "https://raw.githubusercontent.com/evoke-AI-lab/365-app-003-three-views/main/catalogue/icon.png"
+  "icon": "https://raw.githubusercontent.com/evoke-AI-lab/365-app-003-three-views/main/catalogue/icon.png",
+  "languages": [
+    "zh",
+    "en"
+  ],
+  "guide": {
+    "search": {
+      "zh-HK": [
+        "空間感",
+        "立體圖形",
+        "正投影",
+        "俯視圖",
+        "正視圖",
+        "右視圖",
+        "三視圖",
+        "三面圖",
+        "積木",
+        "小立方體",
+        "高度表",
+        "最少數量",
+        "數學推理",
+        "對角線"
+      ],
+      "en": [
+        "spatial reasoning",
+        "orthographic projection",
+        "top view",
+        "front view",
+        "right view",
+        "cube stacks",
+        "unit cubes",
+        "building blocks",
+        "isometric drawing",
+        "minimum number",
+        "height grid",
+        "diagonals",
+        "3D shapes",
+        "visualisation"
+      ]
+    },
+    "classroom": {
+      "zh-HK": "投影挑戰 01 的三幅圖。每幅都是四格，請學生先猜用了多少塊積木。用八塊砌成正方體，在左前方 A1 拿走一塊。第二塊拿左後方 A2 還是右後方 B2？先請同伴圈出可能消失的一格，再試兩個位置。\n\n請兩組各畫一張不同的六塊高度表。離堂前，每人用俯視圖解釋為何底層至少要四塊，再用正面和右面說明上層最少要幾塊、可以放在哪裏。",
+      "en": "Show the three projections in Challenge 01. Each has four squares. Ask for a cube count before showing the solid. Build a cube with eight blocks and remove the top block at the front left, A1. Should the second come from the back left, A2, or the back right, B2? Ask a partner to circle a square that might disappear, then test both options.\n\nHave two groups draw different height grids using six cubes. For an exit ticket, explain why the top view needs at least four base cubes. Use the front and right views to decide how many more cubes are needed and where they can go."
+    },
+    "faq": [
+      {
+        "question": {
+          "zh-HK": "為甚麼拿走一塊，三幅圖仍然一樣？",
+          "en": "Why can a cube disappear without changing a view?"
+        },
+        "answer": {
+          "zh-HK": "從上面看，原位還有底層的一塊。從正面和右面看，同一視線上還有另一疊兩層高的積木。",
+          "en": "A base cube still fills the square from above. From the front and the right, a second stack on each line of sight still reaches the upper square."
+        }
+      },
+      {
+        "question": {
+          "zh-HK": "為甚麼五塊不夠？",
+          "en": "Why can’t five cubes work?"
+        },
+        "answer": {
+          "zh-HK": "俯視圖四格都要有積木。剩下一塊只可把一疊升高，正面兩列便不能同時達到兩層。",
+          "en": "The top view needs a cube in all four positions. One extra cube raises just one stack, so the two columns in the front view cannot both reach two layers."
+        }
+      },
+      {
+        "question": {
+          "zh-HK": "六塊只有一種砌法嗎？",
+          "en": "Is there only one solution with six cubes?"
+        },
+        "answer": {
+          "zh-HK": "兩塊上層積木要分佈在不同的行和列。沿任何一條對角線擺放都可以，共有兩種。",
+          "en": "The upper cubes must occupy different rows and different columns. Either diagonal works, giving two solutions."
+        }
+      }
+    ],
+    "materials": [
+      {
+        "name": {
+          "zh-HK": "學生工作紙 · 繁中一頁（PDF · 382 KB）",
+          "en": "Student sheet · Traditional Chinese, 1 page (PDF · 382 KB)"
+        },
+        "url": "https://raw.githubusercontent.com/evoke-AI-lab/365-app-003-three-views/da1e1d2b1805122b287ea2ab3eda8a4c6de8e185/catalogue/print/005-student-zh-HK.pdf"
+      },
+      {
+        "name": {
+          "zh-HK": "學生工作紙 · 英文一頁（PDF · 168 KB）",
+          "en": "Student sheet · English, 1 page (PDF · 168 KB)"
+        },
+        "url": "https://raw.githubusercontent.com/evoke-AI-lab/365-app-003-three-views/da1e1d2b1805122b287ea2ab3eda8a4c6de8e185/catalogue/print/005-student-en.pdf"
+      },
+      {
+        "name": {
+          "zh-HK": "教師參考 · 繁中一頁（PDF · 382 KB）",
+          "en": "Teacher notes · Traditional Chinese, 1 page (PDF · 382 KB)"
+        },
+        "url": "https://raw.githubusercontent.com/evoke-AI-lab/365-app-003-three-views/da1e1d2b1805122b287ea2ab3eda8a4c6de8e185/catalogue/print/005-teacher-zh-HK.pdf"
+      },
+      {
+        "name": {
+          "zh-HK": "教師參考 · 英文一頁（PDF · 118 KB）",
+          "en": "Teacher notes · English, 1 page (PDF · 118 KB)"
+        },
+        "url": "https://raw.githubusercontent.com/evoke-AI-lab/365-app-003-three-views/da1e1d2b1805122b287ea2ab3eda8a4c6de8e185/catalogue/print/005-teacher-en.pdf"
+      }
+    ]
+  }
 }
